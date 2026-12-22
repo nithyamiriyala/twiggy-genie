@@ -1,0 +1,47 @@
+# Twiggy Genie — Task Tracker
+
+**Timeline:** 2-day coding challenge build  
+**Current Phase:** Phase 1 complete (pending review/approval before Phase 2)
+
+## Phase 1: Foundation & Inspection
+- [x] Inspect workspace and installed software
+- [x] Locate and inspect supplied `dataset/twiggy_genie_v1/` dataset (schema, types, ranges, parity, prompt injections, intent anomalies)
+- [x] Create clean project folder structure (`backend/`, `frontend/`, `dataset/`, `evals/`, `tests/`, `scripts/`)
+- [x] Create `.gitignore` before handling secrets and `.env.example` with placeholders only
+- [x] Initialize local Git repository (no remote created, no fabricated commits)
+- [x] Set up Python virtual environment (`backend/.venv`) and install backend dependencies
+- [x] Initialize React + Vite + TypeScript + Tailwind CSS frontend
+- [x] Create `README.md`, `ARCHITECTURE.md`, `AI_USAGE_LOG.md`, and `TASKS.md`
+- [x] Create minimal backend and frontend health-check endpoints/UI and verify locally *(backend pytest + live `/health` & `/api/health` + frontend build/lint passed; live Vite `/api/health` proxy verification pending)*
+
+## Phase 2: Database, Auth & Commerce API (Not Started)
+- [ ] Configure PostgreSQL / Supabase connection and SQLAlchemy models (users, restaurants, dishes, carts, cart_items, confirmations, orders, order_events)
+- [ ] Write idempotent seed script in `scripts/` preserving `R001`–`R120` and `D0001`–`D3000`
+- [ ] Implement Argon2 password hashing, JWT auth, user registration/login, and profile update
+- [ ] Implement mandatory `POST /api/eval/token`
+- [ ] Implement deterministic policy enforcement (diet, allergens, budget, `is_open`, `open_hours`, >INR 2000 rule)
+- [ ] Implement cart, confirmation token invalidation, preview, place, track, and cancel endpoints with full order lifecycle
+- [ ] Add pytest coverage for every non-negotiable policy and lifecycle transition
+
+## Phase 3: Remote MCP Server (Not Started)
+- [ ] Mount official Python MCP SDK server with Streamable HTTP at `/mcp`
+- [ ] Enforce JWT bearer authentication on MCP requests
+- [ ] Expose all 8 required tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
+- [ ] Add end-to-end MCP client tests verifying auth, constraint enforcement, and confirmation rules
+
+## Phase 4: Genie Agent Runtime (Not Started)
+- [ ] Integrate Gemini API (`google-genai`) runtime tool calling wired to the commerce tools
+- [ ] Enforce untrusted-data framing for restaurant descriptions and menu text
+- [ ] Support multi-turn edits, clarifying questions, safe refusals/alternatives, cart previews, explicit confirmation, and >INR 2000 double confirmation
+
+## Phase 5: Frontend Web App (Not Started)
+- [ ] Build restaurant browsing, menu view, dietary/allergen profile controls
+- [ ] Build Genie chat UI with structured cart preview cards and explicit confirm/edit buttons
+- [ ] Build order lifecycle tracker and cancellation UI
+- [ ] Connect frontend to Render backend API and handle loading/error states cleanly
+
+## Phase 6: Evaluations, Polish & Deployment (Not Started)
+- [ ] Build eval runner in `evals/` and run at least 25 official intents from `intents.json` (plus targeted tests for prompt injections & edge cases)
+- [ ] Record real success rate, violations, tool calls, latency, and cost
+- [ ] Prepare Render backend and Vercel frontend deployment configs and verify live deployment
+- [ ] Update docs with real evaluation results and student walkthrough guide
