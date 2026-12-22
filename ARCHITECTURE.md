@@ -1,6 +1,6 @@
 # Twiggy Genie Architecture
 
-> **Status:** Phase 1 complete (architecture & scaffold only). Core commerce API, MCP server, Genie agent, and evaluations are planned for Phases 2–6.
+> **Status:** Phase 2 complete (Database schema & seed, Auth/JWT/Argon2, `POST /api/eval/token`, Commerce API, and deterministic backend guardrails verified). MCP server (`/mcp`), Genie agent runtime, full web UI, and evaluations are planned for Phases 3–6.
 
 ## High-Level System Overview
 

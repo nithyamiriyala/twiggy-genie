@@ -1,46 +1,61 @@
-"""Minimal Phase 1 FastAPI entrypoint for Twiggy Genie.
+"""Twiggy Genie FastAPI application entrypoint (Phase 2).
 
-Only health-check endpoints are implemented in Phase 1.
-Commerce API, /api/eval/token, /mcp Streamable HTTP server, and Genie runtime
-will be added in later phases after Phase 1 approval.
+Preserves Phase 1 health-check endpoints (`/`, `/health`, `/api/health`) and
+mounts authentication (`/api/auth/*`, `/api/eval/token`), catalog, cart, and
+order lifecycle commerce APIs with deterministic backend guardrails.
 """
 
 from datetime import datetime, timezone
-import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-APP_NAME = os.getenv("APP_NAME", "Twiggy Genie")
-APP_ENV = os.getenv("APP_ENV", "development")
+from app.api.auth import router as auth_router
+from app.api.cart import router as cart_router
+from app.api.catalog import router as catalog_router
+from app.api.orders import router as orders_router
+from app.core.config import get_settings
+from app.core.errors import DomainError
 
-raw_origins = os.getenv(
-    "CORS_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173",
-)
-allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+settings = get_settings()
 
 app = FastAPI(
-    title=f"{APP_NAME} API",
-    version="0.1.0",
-    description="Phase 1 scaffold for Twiggy Genie commerce API and MCP platform.",
+    title=f"{settings.app_name} API",
+    version="0.2.0",
+    description="Twiggy Genie Commerce API (Phase 2: DB, Auth, Guardrails & Order Lifecycle).",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+@app.exception_handler(DomainError)
+def handle_domain_error(_request: Request, exc: DomainError) -> JSONResponse:
+    """Return structured, consistent error bodies for policy/business violations."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": exc.details,
+            }
+        },
+    )
+
+
 def _health_payload() -> dict[str, str]:
     return {
         "status": "ok",
         "service": "twiggy-genie-backend",
-        "phase": "phase-1",
-        "environment": APP_ENV,
+        "phase": "phase-2",
+        "environment": settings.app_env,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -49,7 +64,7 @@ def _health_payload() -> dict[str, str]:
 def root() -> dict[str, str]:
     """Basic root endpoint confirming the service is running."""
     return {
-        "message": f"{APP_NAME} backend is running (Phase 1 scaffold).",
+        "message": f"{settings.app_name} backend is running (Phase 2 Commerce API).",
         "health": "/api/health",
     }
 
@@ -64,3 +79,9 @@ def health() -> dict[str, str]:
 def api_health() -> dict[str, str]:
     """API-prefixed health-check endpoint used by the frontend."""
     return _health_payload()
+
+
+app.include_router(auth_router)
+app.include_router(catalog_router)
+app.include_router(cart_router)
+app.include_router(orders_router)

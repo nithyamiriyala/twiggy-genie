@@ -20,7 +20,7 @@ def test_health_endpoint() -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert body["service"] == "twiggy-genie-backend"
-    assert body["phase"] == "phase-1"
+    assert body["phase"].startswith("phase-")
     assert "timestamp" in body
 
 

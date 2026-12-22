@@ -1,7 +1,7 @@
 # Twiggy Genie — Task Tracker
 
 **Timeline:** 2-day coding challenge build  
-**Current Phase:** Phase 1 complete (pending review/approval before Phase 2)
+**Current Phase:** Phase 2 complete (pending review/approval before Phase 3)
 
 ## Phase 1: Foundation & Inspection
 - [x] Inspect workspace and installed software
@@ -14,15 +14,15 @@
 - [x] Create `README.md`, `ARCHITECTURE.md`, `AI_USAGE_LOG.md`, and `TASKS.md`
 - [x] Create minimal backend and frontend health-check endpoints/UI and verify locally *(backend pytest + live `/health` & `/api/health` + frontend build/lint passed; live Vite `/api/health` proxy verification pending)*
 
-## Phase 2: Database, Auth & Commerce API (Not Started)
-- [x] Configure Supabase PostgreSQL Session pooler connection (`backend/app/core/config.py`, `backend/app/db/session.py`, `scripts/check_db.py`) and verify `SELECT 1` (4836.0 ms, `9/9` pytest passing)
-- [ ] Define SQLAlchemy models (users, restaurants, dishes, carts, cart_items, confirmations, orders, order_events)
-- [ ] Write idempotent seed script in `scripts/` preserving `R001`–`R120` and `D0001`–`D3000`
-- [ ] Implement Argon2 password hashing, JWT auth, user registration/login, and profile update
-- [ ] Implement mandatory `POST /api/eval/token`
-- [ ] Implement deterministic policy enforcement (diet, allergens, budget, `is_open`, `open_hours`, >INR 2000 rule)
-- [ ] Implement cart, confirmation token invalidation, preview, place, track, and cancel endpoints with full order lifecycle
-- [ ] Add pytest coverage for every non-negotiable policy and lifecycle transition
+## Phase 2: Database, Auth & Commerce API (Complete)
+- [x] Configure Supabase PostgreSQL Session pooler connection (`backend/app/core/config.py`, `backend/app/db/session.py`, `scripts/check_db.py`) and verify `SELECT 1` (4836.0 ms)
+- [x] Define SQLAlchemy models (`users`, `restaurants`, `dishes`, `carts`, `cart_items`, `order_confirmations`, `orders`, `order_events`, `order_items`) and versioned migration (`001_initial_schema.sql`)
+- [x] Write and run idempotent seed script (`scripts/seed_db.py`) preserving `R001`–`R120` (120 restaurants) and `D0001`–`D3000` (3,000 dishes)
+- [x] Implement Argon2 password hashing, JWT auth, user registration/login, and profile update (`backend/app/core/security.py`, `backend/app/api/auth.py`)
+- [x] Implement mandatory `POST /api/eval/token`
+- [x] Implement deterministic policy enforcement (`backend/app/services/policy.py`, `cart.py`, `orders.py`, `eta.py`, `catalog.py`)
+- [x] Implement cart, confirmation token invalidation, preview, high-value confirmation, place, track, advance, and cancel endpoints
+- [x] Verify backend & security pytest suite (**19 passed in 10.16s**)
 
 ## Phase 3: Remote MCP Server (Not Started)
 - [ ] Mount official Python MCP SDK server with Streamable HTTP at `/mcp`

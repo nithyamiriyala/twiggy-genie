@@ -46,3 +46,17 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - `git check-ignore -v .env` and `git ls-files .env` confirmed `.env` is ignored and untracked.
   - Secret scan across 51 candidate files found 0 real secrets (only 8 synthetic placeholders/unit-test fixtures).
 - **Not Yet Implemented:** Database tables, seeding, auth/JWT/Argon2, `POST /api/eval/token`, commerce API, `/mcp` server, Genie runtime, full UI, and evals remain unstarted.
+
+## Phase 2 — Database Schema, Seeding, Auth & Commerce API (2026-12-22)
+
+- **Assistant:** Antigravity (Gemini Helium High / Medium)
+- **Activities:**
+  - Added SQLAlchemy ORM models (`backend/app/models/entities.py`), declarative base (`backend/app/db/base.py`), versioned SQL migration (`001_initial_schema.sql`), migration runner (`backend/app/db/migrations.py`, `scripts/migrate.py`), and idempotent dataset seeder (`scripts/seed_db.py`).
+  - Implemented Argon2 password hashing and JWT bearer authentication (`backend/app/core/security.py`), structured domain errors (`backend/app/core/errors.py`), Pydantic schemas (`backend/app/schemas/commerce.py`), and domain services (`policy.py`, `eta.py`, `catalog.py`, `cart.py`, `orders.py`).
+  - Wired FastAPI routers (`auth.py`, `catalog.py`, `cart.py`, `orders.py`) in `backend/app/main.py`, including mandatory `POST /api/eval/token`.
+  - Added comprehensive backend & security test suite (`tests/test_commerce_api.py`).
+- **Verification Performed:**
+  - Live Supabase verification confirmed `schema_migrations: ['001_initial_schema']`, all 10 tables in `public`, `restaurants = 120`, `dishes = 3000`, `R001` and `D0001` present, `9` closed restaurants, `768` Jain-friendly dishes, `0` test users/orders.
+  - OpenAPI route table confirmed all 20 route path/method groups registered cleanly.
+  - `backend\.venv\Scripts\pytest.exe -v`: **19 passed in 10.16s** (0 failures, 0 warnings).
+- **Not Yet Implemented:** Phases 3–6 (`/mcp` Streamable HTTP server, Gemini Genie runtime, full web UI, official 25+ intent evals, Vercel/Render deployment).

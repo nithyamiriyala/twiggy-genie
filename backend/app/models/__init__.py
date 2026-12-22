@@ -1,1 +1,31 @@
-"""SQLAlchemy ORM models (Phase 2+)."""
+"""Export all ORM models so SQLAlchemy metadata registers every table."""
+
+from app.models.entities import (
+    Cart,
+    CartItem,
+    Dish,
+    Order,
+    OrderConfirmation,
+    OrderEvent,
+    OrderItem,
+    Restaurant,
+    User,
+    VALID_DIETS,
+    VALID_ORDER_STATUSES,
+    VALID_VEG_TYPES,
+)
+
+__all__ = [
+    "Cart",
+    "CartItem",
+    "Dish",
+    "Order",
+    "OrderConfirmation",
+    "OrderEvent",
+    "OrderItem",
+    "Restaurant",
+    "User",
+    "VALID_DIETS",
+    "VALID_ORDER_STATUSES",
+    "VALID_VEG_TYPES",
+]
