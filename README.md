@@ -2,7 +2,7 @@
 
 AI-powered food ordering platform built for a 2-day coding challenge, combining a FastAPI commerce API, a remote MCP server (Streamable HTTP at `/mcp`), and a Gemini-powered Genie web agent.
 
-> **Current Status:** **Phase 3 complete (Remote Streamable HTTP MCP Server at `/mcp`).** Genie agent runtime, full web UI, official 25+ intent evaluation, and deployment are **not implemented yet** (Phases 4–6).
+> **Current Status:** **Phase 4 complete (Genie AI Agent Runtime with Gemini `gemini-3.5-flash-lite` + `/mcp` tool calling, SSE streaming & confirmation gate).** Full web UI, official 25+ intent evaluation, and deployment are **not implemented yet** (Phases 5–6).
 
 ## Honest Feature Status
 
@@ -10,14 +10,15 @@ AI-powered food ordering platform built for a 2-day coding challenge, combining 
 | --- | --- | --- |
 | Dataset inspection (`dataset/twiggy_genie_v1/`) | Done | 120 restaurants, 3,000 dishes, 40 intents inspected; 8 prompt-injection descriptions and README discrepancies documented |
 | Project folder structure & Git init | Done | Clean separation for `backend`, `frontend`, `dataset`, `evals`, `tests`, `scripts`; `.gitignore` & `.env.example` (placeholders only) configured |
-| Backend health checks (`GET /`, `/health`, `/api/health`) | Verified | Returns `phase: phase-3` and `mcp_endpoint: /mcp`; live `uvicorn` returned 200 OK |
+| Backend health checks (`GET /`, `/health`, `/api/health`) | Verified | Returns `phase: phase-4`, `mcp_endpoint: /mcp`, `chat_endpoint: /api/chat`; live `uvicorn` returned 200 OK |
 | Frontend minimal health check | Built & linted (proxy check pending) | `tsc -b && vite build` succeeded in 221ms; `oxlint` 0 warnings/0 errors; live Vite `/api/health` proxy verification pending |
-| Supabase PostgreSQL schema & seed (`001`–`003`) | Verified | 10 tables in `public` (`restaurants`: 120, `dishes`: 3,000, `R001`/`D0001` preserved, 9 closed, 768 Jain-friendly); migrations `001`–`003` applied |
+| Supabase PostgreSQL schema & seed (`001`–`004`) | Verified | 12 tables in `public` (incl. `chat_sessions`, `chat_messages`; `restaurants`: 120, `dishes`: 3,000) |
 | JWT auth, Argon2 hashing, `POST /api/eval/token` | Verified | Register/login/profile (`GET`/`PATCH /api/auth/me`) + mandatory eval token supporting `veg`, `jain`, `eggetarian`, `nonveg` |
 | Commerce API & backend guardrails | Verified | Diet, allergen, budget, closed-restaurant, atomic confirmation ID, >INR 2000 extra confirmation, user isolation, restart-safe lifecycle (`PLACED`→`ACCEPTED`→`PREPARING`→`OUT_FOR_DELIVERY`→`DELIVERED` / `CANCELLED`) |
 | Remote MCP server (`/mcp`, Streamable HTTP) | Verified | Official Python MCP SDK `2.4.0` (`MCPServer.streamable_http_app` + FastAPI lifespan); Bearer JWT auth; all 8 required tools + `update_cart` |
-| Automated test suite (`pytest` + PG concurrency) | Verified | **22 passed in 18.89s** (incl. live `/mcp` Streamable HTTP client & security tests) + live Supabase PG concurrency test passed |
-| Genie agent runtime (Gemini tool calling) | Not started | Phase 4 |
+| Genie agent runtime (`POST /api/chat`, `/api/chat/stream`) | Verified | `google-genai` `3.12.0` (`gemini-3.5-flash-lite`) calling real `/mcp` tools; multi-turn DB memory, SSE tool/preview/order events, deterministic confirmation & >INR 2000 double-confirmation gates; live Gemini ordering verified |
+| Automated test suite (`pytest` + PG concurrency + live Gemini) | Verified | **25 passed** (commerce, DB config, health, live `/mcp` client, Genie agent & SSE) + live Supabase PG concurrency + live Gemini ordering conversation |
+| Genie agent runtime (Gemini tool calling) | Verified | `POST /api/chat`, `POST /api/chat/stream` (SSE), `GET /api/chat/sessions*` |
 | Full web UI (browse, Genie chat, cart preview, order tracking) | Not started | Phase 5 |
 | Official intent evaluation (25+ intents) & deployment (Vercel + Render) | Not started | Phase 6 |
 

@@ -3,6 +3,8 @@
 from app.models.entities import (
     Cart,
     CartItem,
+    ChatMessage,
+    ChatSession,
     Dish,
     Order,
     OrderConfirmation,
@@ -18,6 +20,8 @@ from app.models.entities import (
 __all__ = [
     "Cart",
     "CartItem",
+    "ChatMessage",
+    "ChatSession",
     "Dish",
     "Order",
     "OrderConfirmation",

@@ -1,7 +1,7 @@
 # Twiggy Genie — Task Tracker
 
 **Timeline:** 2-day coding challenge build  
-**Current Phase:** Phase 3 complete (pending review/approval before Phase 4)
+**Current Phase:** Phase 4 complete (pending review/approval before Phase 5)
 
 ## Phase 1: Foundation & Inspection
 - [x] Inspect workspace and installed software
@@ -31,10 +31,12 @@
 - [x] Align lifecycle (`PLACED` → `ACCEPTED` → `PREPARING` → `OUT_FOR_DELIVERY` → `DELIVERED` | `CANCELLED`) with restart-safe automatic simulator and atomic confirmation consumption (`002`, `003` migrations)
 - [x] Verify live `/mcp` Streamable HTTP client tests (**22 passed in 18.89s**) and live Supabase PostgreSQL concurrency test
 
-## Phase 4: Genie Agent Runtime (Not Started)
-- [ ] Integrate Gemini API (`google-genai`) runtime tool calling wired to the commerce tools
-- [ ] Enforce untrusted-data framing for restaurant descriptions and menu text
-- [ ] Support multi-turn edits, clarifying questions, safe refusals/alternatives, cart previews, explicit confirmation, and >INR 2000 double confirmation
+## Phase 4: Genie Agent Runtime (Complete)
+- [x] Integrate Gemini API (`google-genai` `3.12.0`, `gemini-3.5-flash-lite`) calling real `/mcp` Streamable HTTP tools (`backend/app/agent/mcp_bridge.py`, `genie.py`)
+- [x] Persist multi-turn conversation memory & confirmation state (`004_agent_chat_tables.sql`, `ChatSession`, `ChatMessage`)
+- [x] Expose `POST /api/chat`, `POST /api/chat/stream` (SSE with visible `tool_call`, `tool_result`, `preview`, `order`, `message`, `done` events), and `GET /api/chat/sessions*`
+- [x] Enforce deterministic confirmation gate, untrusted-data framing, explicit approval before `place_order`, and 2-turn approval for >INR 2000 orders
+- [x] Verify agent pytest suite (`tests/test_genie_agent.py`) + live Gemini ordering conversation (`32.57s`)
 
 ## Phase 5: Frontend Web App (Not Started)
 - [ ] Build restaurant browsing, menu view, dietary/allergen profile controls

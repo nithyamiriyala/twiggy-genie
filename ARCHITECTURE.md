@@ -1,6 +1,6 @@
 # Twiggy Genie Architecture
 
-> **Status:** Phase 3 complete (Database schema/seed, Auth/JWT/Argon2, `POST /api/eval/token`, Commerce API, deterministic backend guardrails, restart-safe lifecycle simulator, and remote Streamable HTTP MCP server at `/mcp` verified). Genie agent runtime, full web UI, and evaluations are planned for Phases 4–6.
+> **Status:** Phase 4 complete (Database schema/seed, Auth/JWT/Argon2, `POST /api/eval/token`, Commerce API, deterministic backend guardrails, restart-safe lifecycle simulator, remote Streamable HTTP MCP server at `/mcp`, and Gemini `gemini-3.5-flash-lite` Genie agent runtime with SSE streaming & confirmation state machine verified). Full web UI and evaluations are planned for Phases 5–6.
 
 ## High-Level System Overview
 

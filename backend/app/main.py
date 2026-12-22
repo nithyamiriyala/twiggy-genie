@@ -18,6 +18,7 @@ from starlette.routing import Mount, Route
 from app.api.auth import router as auth_router
 from app.api.cart import router as cart_router
 from app.api.catalog import router as catalog_router
+from app.api.chat import router as chat_router
 from app.api.orders import router as orders_router
 from app.core.config import get_settings
 from app.core.errors import DomainError
@@ -80,9 +81,10 @@ def _health_payload() -> dict[str, str]:
     return {
         "status": "ok",
         "service": "twiggy-genie-backend",
-        "phase": "phase-3",
+        "phase": "phase-4",
         "environment": settings.app_env,
         "mcp_endpoint": "/mcp",
+        "chat_endpoint": "/api/chat",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -113,6 +115,7 @@ app.include_router(auth_router)
 app.include_router(catalog_router)
 app.include_router(cart_router)
 app.include_router(orders_router)
+app.include_router(chat_router)
 
 class _ExactASGIRoute(Route):
     """Route that dispatches directly to a raw ASGI app without 307 slash redirects."""

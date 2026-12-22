@@ -72,3 +72,16 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - Live Supabase PostgreSQL verification: migrations `001`–`003` applied; `120` restaurants, `3,000` dishes; concurrent duplicate `place_order` test (`test_pg_concurrency.py`) passed (`1` `OK`, `1` `CONFIRMATION_ALREADY_USED`, `1` persisted order, `0` leftover test rows).
   - `backend\.venv\Scripts\pytest.exe -v`: **22 passed in 18.89s** (including live `/mcp` Streamable HTTP client tests, auth rejection, diet/allergen/budget/closed-restaurant/confirmation/high-value/prompt-injection/cross-user checks).
 - **Not Yet Implemented:** Phases 4–6 (Gemini Genie agent runtime, full web UI, official 25+ intent evals, Vercel/Render deployment).
+
+## Phase 4 — Genie AI Agent Runtime & Streaming Chat API (2026-12-22)
+
+- **Assistant:** Antigravity (Gemini Hydrogen)
+- **Activities:**
+  - Verified Gemini API connectivity (`google-genai` `3.12.0`), discovered `gemini-2.5-flash` is deprecated for new users, and configured `gemini-3.5-flash-lite` in `.env`, `.env.example`, and `backend/app/core/config.py`.
+  - Implemented `backend/app/agent/mcp_bridge.py` (real `/mcp` Streamable HTTP client bridge + JSON Schema to Gemini `FunctionDeclaration` converter) and `backend/app/agent/genie.py` (multi-turn Gemini tool-calling loop, untrusted-data framing, deterministic confirmation & >INR 2000 double-confirmation state machine).
+  - Added `004_agent_chat_tables.sql` (`chat_sessions`, `chat_messages`), `backend/app/api/chat.py` (`POST /api/chat`, `POST /api/chat/stream` SSE, `GET /api/chat/sessions*`), and `tests/test_genie_agent.py`.
+- **Verification Performed:**
+  - `004_agent_chat_tables` applied on Supabase PostgreSQL.
+  - `tests/test_genie_agent.py`: **3 passed in 25.58s** (MCP schema conversion, premature/unapproved `place_order` blocking, multi-turn edit, >INR 2000 two-approval gate, SSE streaming, user isolation).
+  - Live `gemini-3.5-flash-lite` ordering conversation (`verify_live_genie.py`): **PASSED in 32.57s** (`search_restaurants` -> `add_to_cart` -> `preview_order` -> explicit user approval -> `place_order`, `3,620` prompt / `164` candidate tokens).
+- **Not Yet Implemented:** Phases 5–6 (full React web UI, official 25+ intent evals, Vercel/Render deployment).

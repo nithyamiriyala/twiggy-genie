@@ -50,7 +50,7 @@ class Settings(BaseSettings):
 
     # Gemini API (reserved for Phase 4+)
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     @property
     def cors_origin_list(self) -> list[str]:
