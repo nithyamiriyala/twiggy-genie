@@ -10,9 +10,10 @@ AI-powered food ordering platform built for a 2-day coding challenge, combining 
 | --- | --- | --- |
 | Dataset inspection (`dataset/twiggy_genie_v1/`) | Done | 120 restaurants, 3,000 dishes, 40 intents inspected; 8 prompt-injection descriptions and README discrepancies documented |
 | Project folder structure & Git init | Done | Clean separation for `backend`, `frontend`, `dataset`, `evals`, `tests`, `scripts`; `.gitignore` & `.env.example` (placeholders only) configured |
-| Backend minimal health check (`GET /health`, `GET /api/health`) | Verified | `pytest`: 3 passed in 0.66s (0 warnings); live `uvicorn` returned 200 OK on `/health` and `/api/health` |
+| Backend minimal health check (`GET /health`, `GET /api/health`) | Verified | `pytest`: 9 passed in 1.90s (3 health + 6 DB config tests, 0 warnings); live `uvicorn` returned 200 OK on `/health` and `/api/health` |
 | Frontend minimal health check | Built & linted (proxy check pending) | `tsc -b && vite build` succeeded in 221ms; `oxlint` 0 warnings/0 errors; live Vite `/api/health` proxy verification pending |
-| PostgreSQL / Supabase schema & seed script | Not started | Phase 2 |
+| Supabase PostgreSQL connection (Session pooler + Psycopg 3) | Verified | `scripts/check_db.py` passed `SELECT 1` (`1`, 4836.0 ms) with `sslmode=require`, `pool_pre_ping=True`, and 10s timeouts; `.env` excluded from Git; no tables created yet |
+| Database schema & seed script | Not started | Phase 2 |
 | JWT auth, Argon2 hashing, `POST /api/eval/token` | Not started | Phase 2 |
 | Commerce rules (diet, allergen, budget, open status, confirmation ID, >INR 2000 rule) | Not started | Phase 2 |
 | Remote MCP server (`/mcp`, 8 tools) | Not started | Phase 3 |

@@ -15,7 +15,8 @@
 - [x] Create minimal backend and frontend health-check endpoints/UI and verify locally *(backend pytest + live `/health` & `/api/health` + frontend build/lint passed; live Vite `/api/health` proxy verification pending)*
 
 ## Phase 2: Database, Auth & Commerce API (Not Started)
-- [ ] Configure PostgreSQL / Supabase connection and SQLAlchemy models (users, restaurants, dishes, carts, cart_items, confirmations, orders, order_events)
+- [x] Configure Supabase PostgreSQL Session pooler connection (`backend/app/core/config.py`, `backend/app/db/session.py`, `scripts/check_db.py`) and verify `SELECT 1` (4836.0 ms, `9/9` pytest passing)
+- [ ] Define SQLAlchemy models (users, restaurants, dishes, carts, cart_items, confirmations, orders, order_events)
 - [ ] Write idempotent seed script in `scripts/` preserving `R001`–`R120` and `D0001`–`D3000`
 - [ ] Implement Argon2 password hashing, JWT auth, user registration/login, and profile update
 - [ ] Implement mandatory `POST /api/eval/token`

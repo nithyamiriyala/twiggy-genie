@@ -30,4 +30,19 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - Verified Git status, `.gitignore` rules (added `*.p12`, `*.pfx`, `credentials*.json`), and `.env.example` (placeholders only).
   - Ran a regex secret scan across all 47 candidate files (0 findings; no real `.env` or credential files present; no prior Git history).
   - Updated `README.md` and `AI_USAGE_LOG.md` to record actual Phase 1 progress and clearly mark unfinished features.
-  - Staged project files and created the initial genuine commit on `main` to push to `https://github.com/nithyamiriyala/twiggy-genie`.
+  - Staged project files and created the initial genuine commit (`562f037`) on `main`, pushed to `https://github.com/nithyamiriyala/twiggy-genie`.
+
+## Supabase PostgreSQL Connection Configuration (2026-12-22)
+
+- **Assistant:** Antigravity (Gemini Helium High)
+- **Activities:**
+  - Updated `.env.example` (placeholders only) to document the Supabase Session pooler URI format (`postgresql+psycopg://postgres.PROJECT_REF:PASSWORD@POOLER_HOST:5432/postgres?sslmode=require`).
+  - Created local gitignored `.env` with a locally generated 64-character `JWT_SECRET_KEY` (`secrets.token_urlsafe(48)`, never displayed).
+  - Implemented `backend/app/core/config.py` (`pydantic-settings`), `backend/app/db/session.py` (Psycopg 3 normalization, idempotent special-character password URL encoding, `sslmode=require`, `pool_pre_ping=True`, 10-second connect/statement timeouts, redacted metadata helper), `scripts/check_db.py`, and `tests/test_db_config.py`.
+  - Guided the user to enter their Supabase Session pooler URI directly into local `.env` (no credentials pasted into chat).
+- **Verification Performed:**
+  - `backend\.venv\Scripts\python.exe scripts\check_db.py`: `SELECT 1` returned `1` in `4836.0 ms` (`STATUS: OK — Connected securely to PostgreSQL.`), zero credentials displayed.
+  - `backend\.venv\Scripts\pytest.exe -v`: **9 passed in 1.90s** (0 warnings).
+  - `git check-ignore -v .env` and `git ls-files .env` confirmed `.env` is ignored and untracked.
+  - Secret scan across 51 candidate files found 0 real secrets (only 8 synthetic placeholders/unit-test fixtures).
+- **Not Yet Implemented:** Database tables, seeding, auth/JWT/Argon2, `POST /api/eval/token`, commerce API, `/mcp` server, Genie runtime, full UI, and evals remain unstarted.
