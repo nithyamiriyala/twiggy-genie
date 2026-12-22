@@ -85,12 +85,13 @@ def advance_order(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Advance an order one valid step along the lifecycle state machine."""
-    return order_service.advance_order(
-        db,
-        current_user,
-        order_id,
-        note=payload.note if payload else None,
+    """Disallowed for ordinary users: order progression is driven by the automatic simulator."""
+    from app.core.errors import DomainError
+
+    raise DomainError(
+        "Order status transitions are managed automatically by the fulfillment simulator.",
+        code="SIMULATOR_MANAGED_STATUS",
+        status_code=403,
     )
 
 

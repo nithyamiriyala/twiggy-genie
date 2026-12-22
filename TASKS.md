@@ -1,7 +1,7 @@
 # Twiggy Genie — Task Tracker
 
 **Timeline:** 2-day coding challenge build  
-**Current Phase:** Phase 2 complete (pending review/approval before Phase 3)
+**Current Phase:** Phase 3 complete (pending review/approval before Phase 4)
 
 ## Phase 1: Foundation & Inspection
 - [x] Inspect workspace and installed software
@@ -24,11 +24,12 @@
 - [x] Implement cart, confirmation token invalidation, preview, high-value confirmation, place, track, advance, and cancel endpoints
 - [x] Verify backend & security pytest suite (**19 passed in 10.16s**)
 
-## Phase 3: Remote MCP Server (Not Started)
-- [ ] Mount official Python MCP SDK server with Streamable HTTP at `/mcp`
-- [ ] Enforce JWT bearer authentication on MCP requests
-- [ ] Expose all 8 required tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
-- [ ] Add end-to-end MCP client tests verifying auth, constraint enforcement, and confirmation rules
+## Phase 3: Remote MCP Server (Complete)
+- [x] Mount official Python MCP SDK (`2.4.0`) server with Streamable HTTP at `/mcp` and FastAPI `lifespan`
+- [x] Enforce per-user JWT bearer authentication on `/mcp` (`BearerAuthMCPMiddleware`)
+- [x] Expose all 8 required tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) plus `update_cart` for multi-turn edits
+- [x] Align lifecycle (`PLACED` → `ACCEPTED` → `PREPARING` → `OUT_FOR_DELIVERY` → `DELIVERED` | `CANCELLED`) with restart-safe automatic simulator and atomic confirmation consumption (`002`, `003` migrations)
+- [x] Verify live `/mcp` Streamable HTTP client tests (**22 passed in 18.89s**) and live Supabase PostgreSQL concurrency test
 
 ## Phase 4: Genie Agent Runtime (Not Started)
 - [ ] Integrate Gemini API (`google-genai`) runtime tool calling wired to the commerce tools

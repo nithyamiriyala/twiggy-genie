@@ -2,7 +2,7 @@
 
 AI-powered food ordering platform built for a 2-day coding challenge, combining a FastAPI commerce API, a remote MCP server (Streamable HTTP at `/mcp`), and a Gemini-powered Genie web agent.
 
-> **Current Status:** **Phase 2 complete (Database, Auth, Guardrails & Commerce API).** Remote MCP server (`/mcp`), Genie agent runtime, full web UI, official 25+ intent evaluation, and deployment are **not implemented yet** (Phases 3–6).
+> **Current Status:** **Phase 3 complete (Remote Streamable HTTP MCP Server at `/mcp`).** Genie agent runtime, full web UI, official 25+ intent evaluation, and deployment are **not implemented yet** (Phases 4–6).
 
 ## Honest Feature Status
 
@@ -10,13 +10,13 @@ AI-powered food ordering platform built for a 2-day coding challenge, combining 
 | --- | --- | --- |
 | Dataset inspection (`dataset/twiggy_genie_v1/`) | Done | 120 restaurants, 3,000 dishes, 40 intents inspected; 8 prompt-injection descriptions and README discrepancies documented |
 | Project folder structure & Git init | Done | Clean separation for `backend`, `frontend`, `dataset`, `evals`, `tests`, `scripts`; `.gitignore` & `.env.example` (placeholders only) configured |
-| Backend health checks (`GET /`, `/health`, `/api/health`) | Verified | Returns `phase: phase-2`; live `uvicorn` returned 200 OK |
+| Backend health checks (`GET /`, `/health`, `/api/health`) | Verified | Returns `phase: phase-3` and `mcp_endpoint: /mcp`; live `uvicorn` returned 200 OK |
 | Frontend minimal health check | Built & linted (proxy check pending) | `tsc -b && vite build` succeeded in 221ms; `oxlint` 0 warnings/0 errors; live Vite `/api/health` proxy verification pending |
-| Supabase PostgreSQL schema & seed (`001_initial_schema`) | Verified | 10 tables in `public` (`restaurants`: 120, `dishes`: 3,000, `R001`/`D0001` preserved, 9 closed, 768 Jain-friendly); idempotent `scripts/seed_db.py` |
+| Supabase PostgreSQL schema & seed (`001`–`003`) | Verified | 10 tables in `public` (`restaurants`: 120, `dishes`: 3,000, `R001`/`D0001` preserved, 9 closed, 768 Jain-friendly); migrations `001`–`003` applied |
 | JWT auth, Argon2 hashing, `POST /api/eval/token` | Verified | Register/login/profile (`GET`/`PATCH /api/auth/me`) + mandatory eval token supporting `veg`, `jain`, `eggetarian`, `nonveg` |
-| Commerce API & backend guardrails | Verified | Diet, allergen, budget, closed-restaurant, confirmation ID (single-use/expiry/invalidation), >INR 2000 extra confirmation, user isolation, full lifecycle (`placed`→`delivered`/`cancelled`), untrusted-description protection |
-| Automated test suite (`pytest`) | Verified | **19 passed in 10.16s** (10 commerce/security + 6 DB config + 3 health) |
-| Remote MCP server (`/mcp`, 8 tools) | Not started | Phase 3 |
+| Commerce API & backend guardrails | Verified | Diet, allergen, budget, closed-restaurant, atomic confirmation ID, >INR 2000 extra confirmation, user isolation, restart-safe lifecycle (`PLACED`→`ACCEPTED`→`PREPARING`→`OUT_FOR_DELIVERY`→`DELIVERED` / `CANCELLED`) |
+| Remote MCP server (`/mcp`, Streamable HTTP) | Verified | Official Python MCP SDK `2.4.0` (`MCPServer.streamable_http_app` + FastAPI lifespan); Bearer JWT auth; all 8 required tools + `update_cart` |
+| Automated test suite (`pytest` + PG concurrency) | Verified | **22 passed in 18.89s** (incl. live `/mcp` Streamable HTTP client & security tests) + live Supabase PG concurrency test passed |
 | Genie agent runtime (Gemini tool calling) | Not started | Phase 4 |
 | Full web UI (browse, Genie chat, cart preview, order tracking) | Not started | Phase 5 |
 | Official intent evaluation (25+ intents) & deployment (Vercel + Render) | Not started | Phase 6 |
@@ -78,10 +78,57 @@ Health endpoints:
 - `http://127.0.0.1:8000/health`
 - `http://127.0.0.1:8000/api/health`
 
-Run Phase 1 backend tests:
+Run backend tests:
 ```powershell
-backend\.venv\Scripts\pytest.exe
+backend\.venv\Scripts\pytest.exe -v
 ```
+
+## Remote MCP Server (`/mcp`)
+
+- **Transport:** Streamable HTTP via official Python `mcp` SDK (`2.4.0`), mounted at `/mcp` inside FastAPI (`stateless_http=True`, `json_response=True`) with `mcp_server.session_manager.run()` in FastAPI `lifespan`.
+- **Authentication:** `BearerAuthMCPMiddleware` requires `Authorization: Bearer <JWT>` on every `/mcp` request (missing/invalid tokens receive `401`). Caller-supplied user IDs are never accepted.
+
+### Generate a Test Token
+```powershell
+$resp = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/eval/token" `
+  -ContentType "application/json" `
+  -Body '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":600}'
+$token = $resp.token
+```
+
+### Example MCP Client Configuration (Placeholders Only)
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:8000/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_JWT_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### Exposed MCP Tools
+| Tool | Inputs | Purpose |
+| --- | --- | --- |
+| `search_restaurants` | `city?`, `cuisine?`, `dietary_restriction?`, `exclude_allergens?`, `max_price?`, `min_rating?`, `min_spice?`, `max_spice?`, `max_eta_minutes?`, `query?`, `limit=10` | Search open restaurants & safe dishes; omits untrusted free-text descriptions |
+| `get_menu` | `restaurant_id`, `max_price?`, `min_spice?`, `max_spice?`, `max_eta_minutes?`, `query?`, `include_incompatible=false` | Retrieve menu filtered by user diet/allergens with prices, spice, and ETA |
+| `add_to_cart` | `dish_id`, `quantity=1`, `replace_cart=false` | Add dish after enforcing open status, diet, allergens, and full-cart budget |
+| `update_cart` | `dish_id`, `quantity?`, `remove=false`, `replace_with_dish_id?` | Multi-turn cart edits (update quantity, remove, or swap); invalidates confirmations |
+| `view_cart` | *(none)* | Return cart items, fees, total, ETA, budget/high-value flags, constraint status |
+| `preview_order` | `delivery_address?`, `delivery_lat?`, `delivery_lng?` | Validate cart & issue single-use expiring `confirmation_id` |
+| `place_order` | `confirmation_id`, `confirm_high_value=false` | Atomically consume `confirmation_id` & create order |
+| `track_order` | `order_id` | Return order status, ETA & history; applies restart-safe simulator transitions |
+| `cancel_order` | `order_id`, `reason?` | Cancel if `PLACED`, `ACCEPTED`, or `PREPARING` |
+
+### Example Ordering & High-Value (> INR 2000) Workflow
+1. `search_restaurants` → `get_menu` → `add_to_cart` (optional `update_cart`) → `view_cart`
+2. `preview_order` returns `confirmation_id` and `requires_extra_confirmation` (`true` when `total_amount > 2000`).
+3. For orders `<= INR 2000`: `place_order(confirmation_id=...)` after explicit user approval.
+4. For orders `> INR 2000`: `place_order` rejects without additional approval (`HIGH_VALUE_CONFIRMATION_REQUIRED`); after explicit user re-approval, call `place_order(confirmation_id=..., confirm_high_value=true)` or `POST /api/orders/confirmations/{confirmation_id}/confirm-high-value`.
 
 ### 3. Frontend
 ```powershell

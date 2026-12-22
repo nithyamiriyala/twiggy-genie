@@ -60,3 +60,15 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - OpenAPI route table confirmed all 20 route path/method groups registered cleanly.
   - `backend\.venv\Scripts\pytest.exe -v`: **19 passed in 10.16s** (0 failures, 0 warnings).
 - **Not Yet Implemented:** Phases 3–6 (`/mcp` Streamable HTTP server, Gemini Genie runtime, full web UI, official 25+ intent evals, Vercel/Render deployment).
+
+## Phase 3 — Remote Streamable HTTP MCP Server & Atomic Lifecycle (2026-12-22)
+
+- **Assistant:** Antigravity (Gemini Helium / Hydrogen)
+- **Activities:**
+  - Implemented `backend/app/mcp_server/server.py` using `mcp` v2.4.0 (`MCPServer.streamable_http_app`, Streamable HTTP at `/mcp`), `BearerAuthMCPMiddleware` (per-user JWT auth), and all 8 required tools + `update_cart` reusing existing commerce services.
+  - Updated order lifecycle statuses to `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED | CANCELLED` with migrations `002_order_lifecycle_statuses.sql` and `003_drop_legacy_order_status_check.sql`, restart-safe timestamp-based simulator (`apply_automatic_transitions`), and atomic conditional confirmation claim in `place_order`.
+  - Wired `/mcp` and `mcp_server.session_manager.run()` lifespan into `backend/app/main.py` and added `tests/test_mcp_server.py`.
+- **Verification Performed:**
+  - Live Supabase PostgreSQL verification: migrations `001`–`003` applied; `120` restaurants, `3,000` dishes; concurrent duplicate `place_order` test (`test_pg_concurrency.py`) passed (`1` `OK`, `1` `CONFIRMATION_ALREADY_USED`, `1` persisted order, `0` leftover test rows).
+  - `backend\.venv\Scripts\pytest.exe -v`: **22 passed in 18.89s** (including live `/mcp` Streamable HTTP client tests, auth rejection, diet/allergen/budget/closed-restaurant/confirmation/high-value/prompt-injection/cross-user checks).
+- **Not Yet Implemented:** Phases 4–6 (Gemini Genie agent runtime, full web UI, official 25+ intent evals, Vercel/Render deployment).

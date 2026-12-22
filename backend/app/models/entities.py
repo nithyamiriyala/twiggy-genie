@@ -23,12 +23,12 @@ from app.db.base import Base
 VALID_DIETS = ("veg", "jain", "eggetarian", "nonveg")
 VALID_VEG_TYPES = ("veg", "egg", "nonveg")
 VALID_ORDER_STATUSES = (
-    "placed",
-    "confirmed",
-    "preparing",
-    "out_for_delivery",
-    "delivered",
-    "cancelled",
+    "PLACED",
+    "ACCEPTED",
+    "PREPARING",
+    "OUT_FOR_DELIVERY",
+    "DELIVERED",
+    "CANCELLED",
 )
 
 
@@ -59,7 +59,7 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     cart: Mapped["Cart | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
-    orders: Mapped[list["Order"]] = relationship(back_populates="user")
+    orders: Mapped[list["Order"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     __table_args__ = (
         CheckConstraint("diet IN ('veg', 'jain', 'eggetarian', 'nonveg')", name="ck_users_diet"),
@@ -208,7 +208,7 @@ class Order(Base):
     confirmation_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("order_confirmations.id"), unique=True, nullable=False
     )
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="placed", index=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="PLACED", index=True)
     subtotal: Mapped[int] = mapped_column(Integer, nullable=False)
     delivery_fee: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     tax: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -235,7 +235,7 @@ class Order(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('placed', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled')",
+            "status IN ('PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED')",
             name="ck_orders_status",
         ),
         CheckConstraint("total_amount >= 0", name="ck_orders_total_nonneg"),

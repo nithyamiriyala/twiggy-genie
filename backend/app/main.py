@@ -1,15 +1,19 @@
-"""Twiggy Genie FastAPI application entrypoint (Phase 2).
+"""Twiggy Genie FastAPI application entrypoint (Phase 3).
 
-Preserves Phase 1 health-check endpoints (`/`, `/health`, `/api/health`) and
-mounts authentication (`/api/auth/*`, `/api/eval/token`), catalog, cart, and
-order lifecycle commerce APIs with deterministic backend guardrails.
+Mounts:
+- Health checks: `/`, `/health`, `/api/health`
+- Auth & Eval: `/api/auth/*`, `/api/eval/token`
+- Commerce API: `/api/restaurants*`, `/api/dishes*`, `/api/cart*`, `/api/orders*`
+- Remote MCP Server (Streamable HTTP, Bearer JWT auth): `/mcp`
 """
 
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.routing import Mount, Route
 
 from app.api.auth import router as auth_router
 from app.api.cart import router as cart_router
@@ -17,13 +21,35 @@ from app.api.catalog import router as catalog_router
 from app.api.orders import router as orders_router
 from app.core.config import get_settings
 from app.core.errors import DomainError
+from app.mcp_server import build_mcp_asgi_app, mcp_server
+from app.mcp_server.server import reset_mcp_session_manager
 
 settings = get_settings()
+mcp_asgi_app = build_mcp_asgi_app()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Manage the official MCP Streamable HTTP session manager lifecycle."""
+    global mcp_asgi_app
+    if mcp_asgi_app is not None:
+        # Ensure clean restart if the ASGI app lifespan is entered multiple times (e.g., pytest)
+        reset_mcp_session_manager()
+        mcp_asgi_app = build_mcp_asgi_app()
+        for route in _app.router.routes:
+            if isinstance(route, _ExactASGIRoute) and route.path == "/mcp":
+                route._asgi_app = mcp_asgi_app
+            elif isinstance(route, Mount) and route.path == "/mcp":
+                route.app = mcp_asgi_app
+    async with mcp_server.session_manager.run():
+        yield
+
 
 app = FastAPI(
     title=f"{settings.app_name} API",
-    version="0.2.0",
-    description="Twiggy Genie Commerce API (Phase 2: DB, Auth, Guardrails & Order Lifecycle).",
+    version="0.3.0",
+    description="Twiggy Genie Commerce API & Remote MCP Server (Phase 3).",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -54,8 +80,9 @@ def _health_payload() -> dict[str, str]:
     return {
         "status": "ok",
         "service": "twiggy-genie-backend",
-        "phase": "phase-2",
+        "phase": "phase-3",
         "environment": settings.app_env,
+        "mcp_endpoint": "/mcp",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -64,8 +91,9 @@ def _health_payload() -> dict[str, str]:
 def root() -> dict[str, str]:
     """Basic root endpoint confirming the service is running."""
     return {
-        "message": f"{settings.app_name} backend is running (Phase 2 Commerce API).",
+        "message": f"{settings.app_name} backend is running (Phase 3 Commerce API + MCP).",
         "health": "/api/health",
+        "mcp": "/mcp",
     }
 
 
@@ -85,3 +113,18 @@ app.include_router(auth_router)
 app.include_router(catalog_router)
 app.include_router(cart_router)
 app.include_router(orders_router)
+
+class _ExactASGIRoute(Route):
+    """Route that dispatches directly to a raw ASGI app without 307 slash redirects."""
+
+    def __init__(self, path: str, asgi_app) -> None:
+        super().__init__(path, endpoint=asgi_app, methods=["GET", "POST", "DELETE", "OPTIONS"])
+        self._asgi_app = asgi_app
+
+    async def handle(self, scope, receive, send) -> None:
+        await self._asgi_app(scope, receive, send)
+
+
+# Mount `/mcp` directly so Streamable HTTP clients hitting `/mcp` get no 307 redirect.
+app.router.routes.append(_ExactASGIRoute("/mcp", mcp_asgi_app))
+app.router.routes.append(Mount("/mcp", app=mcp_asgi_app))

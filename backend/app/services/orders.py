@@ -1,8 +1,8 @@
-"""Order preview, confirmation, placement, tracking, and lifecycle service."""
+"""Order preview, atomic confirmation consumption, placement, tracking, and lifecycle simulator."""
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import DomainError
@@ -24,15 +24,23 @@ from app.services.policy import (
 
 CONFIRMATION_TTL_MINUTES = 15
 
-# Strict lifecycle transitions
+# Assignment lifecycle: PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED | CANCELLED
 NEXT_ORDER_STATUS: dict[str, str] = {
-    "placed": "confirmed",
-    "confirmed": "preparing",
-    "preparing": "out_for_delivery",
-    "out_for_delivery": "delivered",
+    "PLACED": "ACCEPTED",
+    "ACCEPTED": "PREPARING",
+    "PREPARING": "OUT_FOR_DELIVERY",
+    "OUT_FOR_DELIVERY": "DELIVERED",
 }
 
-CANCELLABLE_STATUSES = frozenset({"placed", "confirmed", "preparing"})
+CANCELLABLE_STATUSES = frozenset({"PLACED", "ACCEPTED", "PREPARING"})
+
+# Restart-safe automatic simulator schedule (elapsed seconds from order.created_at)
+SIMULATOR_MILESTONES: tuple[tuple[str, int, str], ...] = (
+    ("ACCEPTED", 15, "Restaurant accepted your order."),
+    ("PREPARING", 45, "Kitchen is preparing your dishes."),
+    ("OUT_FOR_DELIVERY", 120, "Delivery partner picked up your order."),
+    ("DELIVERED", 240, "Order delivered."),
+)
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -76,6 +84,50 @@ def _validate_cart_for_checkout(user: User, cart) -> tuple[object, int, int, int
     return restaurant, subtotal, delivery_fee, tax, max_prep
 
 
+def apply_automatic_transitions(
+    db: Session,
+    order: Order,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Apply any due lifecycle transitions based on elapsed time since `order.created_at`.
+
+    Restart-safe: relies solely on persisted timestamps, never in-memory timers.
+    Never modifies terminal orders (`DELIVERED`, `CANCELLED`).
+    """
+    if order.status in ("DELIVERED", "CANCELLED"):
+        return False
+
+    current_time = _ensure_utc(now or datetime.now(timezone.utc))
+    created_at = _ensure_utc(order.created_at)
+    elapsed_seconds = (current_time - created_at).total_seconds()
+    existing_statuses = {e.status for e in order.events}
+    changed = False
+
+    for target_status, after_seconds, note in SIMULATOR_MILESTONES:
+        if elapsed_seconds < after_seconds:
+            break
+        if target_status in existing_statuses:
+            continue
+        event_time = created_at + timedelta(seconds=after_seconds)
+        order.status = target_status
+        order.updated_at = event_time
+        event = OrderEvent(
+            order_id=order.id,
+            status=target_status,
+            note=note,
+            created_at=event_time,
+        )
+        db.add(event)
+        order.events.append(event)
+        existing_statuses.add(target_status)
+        changed = True
+
+    if changed:
+        db.commit()
+    return changed
+
+
 def preview_order(
     db: Session,
     user: User,
@@ -84,7 +136,7 @@ def preview_order(
     delivery_lat: float | None = None,
     delivery_lng: float | None = None,
 ) -> dict[str, object]:
-    """Create a fresh, single-use confirmation bound to the exact cart and destination."""
+    """Create a fresh, single-use confirmation bound to the exact cart, user, profile, and address."""
     cart = get_or_create_cart(db, user)
     restaurant, subtotal, delivery_fee, tax, max_prep = _validate_cart_for_checkout(user, cart)
     total_amount = subtotal + delivery_fee + tax
@@ -162,7 +214,9 @@ def preview_order(
         "extra_confirmed": False,
         "message": (
             f"Order total is INR {total_amount} (above INR {HIGH_VALUE_THRESHOLD_INR}). "
-            "Additional explicit high-value confirmation is required before placing this order."
+            "Additional explicit approval is required: confirm via "
+            "`POST /api/orders/confirmations/{confirmation_id}/confirm-high-value` "
+            "or pass `confirm_high_value=true` to `place_order` ONLY after explicit user approval."
             if requires_extra
             else "Review the preview and explicitly confirm to place this order."
         ),
@@ -281,8 +335,20 @@ def place_order(
     confirmation_id: str,
     extra_confirmation: bool = False,
 ) -> dict[str, object]:
-    """Place an order strictly using a valid, unexpired, single-use confirmation ID."""
-    confirmation = _load_valid_confirmation(db, user, confirmation_id)
+    """Atomically consume a valid single-use confirmation and create the order.
+
+    Uses a conditional SQL UPDATE so concurrent duplicate requests for the same
+    `confirmation_id` cannot both succeed on PostgreSQL.
+    """
+    if not confirmation_id or not confirmation_id.strip():
+        raise DomainError(
+            "A valid confirmation_id from preview_order is required.",
+            code="CONFIRMATION_REQUIRED",
+            status_code=422,
+        )
+
+    clean_cfm_id = confirmation_id.strip()
+    confirmation = _load_valid_confirmation(db, user, clean_cfm_id)
     cart = get_or_create_cart(db, user)
 
     if cart.id != confirmation.cart_id or cart.version != confirmation.cart_version:
@@ -326,6 +392,37 @@ def place_order(
             },
         )
 
+    now = datetime.now(timezone.utc)
+
+    # Atomic conditional claim on the confirmation row (prevents TOCTOU / double-submit).
+    claim_stmt = (
+        update(OrderConfirmation)
+        .where(
+            OrderConfirmation.id == clean_cfm_id,
+            OrderConfirmation.user_id == user.id,
+            OrderConfirmation.is_used.is_(False),
+            OrderConfirmation.is_invalidated.is_(False),
+            OrderConfirmation.expires_at > now,
+        )
+        .values(
+            is_used=True,
+            used_at=now,
+            extra_confirmed=True if (confirmation.extra_confirmed or extra_confirmation) else False,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    claim_result = db.execute(claim_stmt)
+    if (claim_result.rowcount or 0) != 1:
+        db.rollback()
+        # Re-read state so caller receives the precise conflict error
+        _load_valid_confirmation(db, user, clean_cfm_id)
+        raise DomainError(
+            "This confirmation ID could not be consumed because it is no longer valid.",
+            code="CONFIRMATION_ALREADY_USED",
+            status_code=409,
+        )
+    db.expire(confirmation)
+
     distance_km, eta_minutes = estimate_eta(
         restaurant.lat,
         restaurant.lng,
@@ -334,17 +431,11 @@ def place_order(
         max_prep,
     )
 
-    now = datetime.now(timezone.utc)
-    confirmation.is_used = True
-    confirmation.used_at = now
-    if extra_confirmation:
-        confirmation.extra_confirmed = True
-
     order = Order(
         user_id=user.id,
         restaurant_id=restaurant.id,
         confirmation_id=confirmation.id,
-        status="placed",
+        status="PLACED",
         subtotal=subtotal,
         delivery_fee=delivery_fee,
         tax=tax,
@@ -375,9 +466,9 @@ def place_order(
     note = "Order placed after user confirmation."
     if total_amount > HIGH_VALUE_THRESHOLD_INR:
         note = "High-value order (> INR 2000) placed after additional confirmation."
-    db.add(OrderEvent(order_id=order.id, status="placed", note=note, created_at=now))
+    db.add(OrderEvent(order_id=order.id, status="PLACED", note=note, created_at=now))
 
-    # Clear cart and invalidate any remaining confirmations
+    # Clear cart and invalidate any remaining confirmations atomically in the same transaction
     cart.items.clear()
     cart.version += 1
     cart.updated_at = now
@@ -403,12 +494,15 @@ def _load_user_order(db: Session, user: User, order_id: str) -> Order:
     return order
 
 
-def get_order(db: Session, user: User, order_id: str) -> dict[str, object]:
-    """Track a single order owned by the authenticated user."""
-    return serialize_order(_load_user_order(db, user, order_id))
+def get_order(db: Session, user: User, order_id: str, *, auto_advance: bool = True) -> dict[str, object]:
+    """Track a single order owned by the authenticated user (applies due simulator transitions)."""
+    order = _load_user_order(db, user, order_id)
+    if auto_advance:
+        apply_automatic_transitions(db, order)
+    return serialize_order(order)
 
 
-def list_orders(db: Session, user: User) -> list[dict[str, object]]:
+def list_orders(db: Session, user: User, *, auto_advance: bool = True) -> list[dict[str, object]]:
     """List all orders belonging to the authenticated user (newest first)."""
     stmt = (
         select(Order)
@@ -421,13 +515,19 @@ def list_orders(db: Session, user: User) -> list[dict[str, object]]:
         .order_by(Order.created_at.desc())
     )
     orders = db.execute(stmt).scalars().all()
+    if auto_advance:
+        for order in orders:
+            apply_automatic_transitions(db, order)
     return [serialize_order(order) for order in orders]
 
 
 def advance_order(db: Session, user: User, order_id: str, note: str | None = None) -> dict[str, object]:
-    """Advance an order one valid step along the lifecycle state machine."""
+    """Internal simulator helper to advance an order one valid lifecycle step.
+
+    Not exposed to MCP callers or arbitrary user requests.
+    """
     order = _load_user_order(db, user, order_id)
-    if order.status == "cancelled":
+    if order.status == "CANCELLED":
         raise DomainError(
             "Cancelled orders cannot be advanced.",
             code="INVALID_STATUS_TRANSITION",
@@ -452,7 +552,7 @@ def advance_order(db: Session, user: User, order_id: str, note: str | None = Non
         )
     )
     db.commit()
-    return get_order(db, user, order.id)
+    return get_order(db, user, order.id, auto_advance=False)
 
 
 def cancel_order(
@@ -464,7 +564,8 @@ def cancel_order(
 ) -> dict[str, object]:
     """Cancel an order owned by the authenticated user if still cancellable."""
     order = _load_user_order(db, user, order_id)
-    if order.status == "cancelled":
+    apply_automatic_transitions(db, order)
+    if order.status == "CANCELLED":
         raise DomainError("Order is already cancelled.", code="ALREADY_CANCELLED", status_code=409)
     if order.status not in CANCELLABLE_STATUSES:
         raise DomainError(
@@ -475,9 +576,9 @@ def cancel_order(
         )
     now = datetime.now(timezone.utc)
     clean_reason = (reason or "Cancelled by user.").strip()[:255]
-    order.status = "cancelled"
+    order.status = "CANCELLED"
     order.cancellation_reason = clean_reason
     order.updated_at = now
-    db.add(OrderEvent(order_id=order.id, status="cancelled", note=clean_reason, created_at=now))
+    db.add(OrderEvent(order_id=order.id, status="CANCELLED", note=clean_reason, created_at=now))
     db.commit()
-    return get_order(db, user, order.id)
+    return get_order(db, user, order.id, auto_advance=False)

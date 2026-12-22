@@ -336,37 +336,71 @@ def test_high_value_order_requires_additional_confirmation(client: TestClient, d
 
 
 def test_full_order_lifecycle_and_cancellation_rules(client: TestClient, db_session_factory) -> None:
+    from app.models import Order
+    from app.services import orders as order_service
+
     dish = _find_dish(db_session_factory, open_rest=True, veg_type="veg", max_price=400)
     headers, _ = _eval_headers(client, diet="veg", allergens=[], city="Bengaluru")
 
-    # Happy path: placed -> confirmed -> preparing -> out_for_delivery -> delivered
+    # Happy path: PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED
     client.post("/api/cart/items", headers=headers, json={"dish_id": dish.id, "quantity": 1})
     cfm_id = client.post("/api/orders/preview", headers=headers, json={}).json()["confirmation_id"]
-    order_id = client.post("/api/orders", headers=headers, json={"confirmation_id": cfm_id}).json()["id"]
+    placed = client.post("/api/orders", headers=headers, json={"confirmation_id": cfm_id}).json()
+    order_id = placed["id"]
+    assert placed["status"] == "PLACED"
 
-    for expected in ("confirmed", "preparing", "out_for_delivery", "delivered"):
-        adv = client.post(f"/api/orders/{order_id}/advance", headers=headers, json={})
-        assert adv.status_code == 200
-        assert adv.json()["status"] == expected
-        if expected == "out_for_delivery":
-            # Cannot cancel once out for delivery
-            bad_cancel = client.post(f"/api/orders/{order_id}/cancel", headers=headers, json={})
-            assert bad_cancel.status_code == 409
-            assert bad_cancel.json()["error"]["code"] == "ORDER_NOT_CANCELLABLE"
+    # Ordinary users cannot arbitrarily advance order status via REST
+    blocked_adv = client.post(f"/api/orders/{order_id}/advance", headers=headers, json={})
+    assert blocked_adv.status_code == 403
+    assert blocked_adv.json()["error"]["code"] == "SIMULATOR_MANAGED_STATUS"
 
-    # Delivered is terminal
-    assert client.post(f"/api/orders/{order_id}/advance", headers=headers, json={}).status_code == 409
+    # Restart-safe automatic simulator transitions based on elapsed timestamps
+    with db_session_factory() as db:
+        row = db.get(Order, order_id)
+        backdated = datetime.now(timezone.utc) - timedelta(seconds=130)
+        row.created_at = backdated
+        for ev in row.events:
+            ev.created_at = backdated
+        db.commit()
+    out_order = client.get(f"/api/orders/{order_id}", headers=headers).json()
+    assert out_order["status"] == "OUT_FOR_DELIVERY"
+    assert [e["status"] for e in out_order["events"]] == [
+        "PLACED",
+        "ACCEPTED",
+        "PREPARING",
+        "OUT_FOR_DELIVERY",
+    ]
+    # Cannot cancel once OUT_FOR_DELIVERY
+    bad_cancel = client.post(f"/api/orders/{order_id}/cancel", headers=headers, json={})
+    assert bad_cancel.status_code == 409
+    assert bad_cancel.json()["error"]["code"] == "ORDER_NOT_CANCELLABLE"
+
+    # Move past delivery threshold -> DELIVERED (terminal)
+    with db_session_factory() as db:
+        row = db.get(Order, order_id)
+        shift = timedelta(seconds=170)
+        row.created_at = row.created_at - shift
+        for ev in row.events:
+            ev.created_at = ev.created_at - shift
+        db.commit()
     tracked = client.get(f"/api/orders/{order_id}", headers=headers).json()
+    assert tracked["status"] == "DELIVERED"
     assert [e["status"] for e in tracked["events"]] == [
-        "placed",
-        "confirmed",
-        "preparing",
-        "out_for_delivery",
-        "delivered",
+        "PLACED",
+        "ACCEPTED",
+        "PREPARING",
+        "OUT_FOR_DELIVERY",
+        "DELIVERED",
     ]
     assert tracked["eta_minutes"] >= dish.prep_minutes + 5
 
-    # Cancellation path from 'placed'
+    # Internal simulator rejects advancing terminal DELIVERED order
+    with db_session_factory() as db:
+        owner = db.get(User, tracked["user_id"])
+        with pytest.raises(Exception):
+            order_service.advance_order(db, owner, order_id)
+
+    # Cancellation path from 'PLACED'
     client.post("/api/cart/items", headers=headers, json={"dish_id": dish.id, "quantity": 1})
     cfm_id2 = client.post("/api/orders/preview", headers=headers, json={}).json()["confirmation_id"]
     order_id2 = client.post("/api/orders", headers=headers, json={"confirmation_id": cfm_id2}).json()["id"]
@@ -376,9 +410,8 @@ def test_full_order_lifecycle_and_cancellation_rules(client: TestClient, db_sess
         json={"reason": "Changed my mind"},
     )
     assert cancelled.status_code == 200
-    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.json()["status"] == "CANCELLED"
     assert cancelled.json()["cancellation_reason"] == "Changed my mind"
-    assert client.post(f"/api/orders/{order_id2}/advance", headers=headers, json={}).status_code == 409
 
 
 def test_untrusted_descriptions_cannot_override_address_or_confirmation(
