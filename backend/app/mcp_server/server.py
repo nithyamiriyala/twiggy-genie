@@ -2,14 +2,15 @@
 
 Transport: Streamable HTTP mounted at `/mcp` inside FastAPI.
 Auth: Per-user Bearer JWT verified in ASGI middleware before entering MCP.
-Every tool resolves the authenticated user from a request-scoped ContextVar and
-reuses the existing commerce/policy services (no duplicated business logic).
+Every tool resolves the authenticated user from a request-scoped ContextVar,
+exposes typed inputSchema & outputSchema, and reuses existing commerce services.
 """
 
 from collections.abc import Callable
 from contextvars import ContextVar
 import json
-from typing import Any
+import re
+from typing import Any, TypeVar
 
 from fastapi import HTTPException
 from mcp.server.mcpserver import MCPServer
@@ -20,7 +21,20 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.errors import DomainError
 from app.core.security import decode_access_token
 from app.db.session import get_session_factory
-from app.models import Dish, Restaurant, User
+from app.mcp_server.schemas import (
+    CancelOrderOutput,
+    CartMutationOutput,
+    GetMenuOutput,
+    McpBaseOutput,
+    McpErrorDetail,
+    PlaceOrderOutput,
+    PreviewOrderOutput,
+    SearchRestaurantsOutput,
+    TrackOrderOutput,
+    UpdateCartOutput,
+    ViewCartOutput,
+)
+from app.models import Dish, User
 from app.services import cart as cart_service
 from app.services import catalog as catalog_service
 from app.services import orders as order_service
@@ -31,11 +45,15 @@ from app.services.policy import (
     normalize_allergens,
 )
 
+TOut = TypeVar("TOut", bound=McpBaseOutput)
+
 # Request-scoped authenticated user ID set solely by BearerAuthMCPMiddleware.
 _current_mcp_user_id: ContextVar[str | None] = ContextVar("twiggy_mcp_user_id", default=None)
 
 # Optional override for isolated integration tests (production uses Supabase session factory).
 _session_factory_override: Callable[[], Session] | None = None
+
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
 def set_mcp_session_factory(factory: Callable[[], Session] | sessionmaker[Session] | None) -> None:
@@ -68,32 +86,44 @@ def _require_user(db: Session) -> User:
     return user
 
 
-def _error_payload(exc: DomainError) -> dict[str, Any]:
-    return {
-        "ok": False,
-        "error": {
-            "code": exc.code,
-            "message": exc.message,
-            "status_code": exc.status_code,
-            "details": exc.details,
-        },
-    }
-
-
-def _wrap_call(fn: Callable[[Session, User], dict[str, Any]]) -> dict[str, Any]:
+def _wrap_call(
+    out_cls: type[TOut],
+    fn: Callable[[Session, User], dict[str, Any]],
+) -> TOut:
     with _open_db() as db:
         try:
             user = _require_user(db)
             result = fn(db, user)
-            return {"ok": True, **result}
+            return out_cls(ok=True, **result)
         except DomainError as exc:
-            return _error_payload(exc)
+            return out_cls(
+                ok=False,
+                error=McpErrorDetail(
+                    code=exc.code,
+                    message=exc.message,
+                    status_code=exc.status_code,
+                    details=exc.details,
+                ),
+            )
+
+
+def _score_query_match(text: str, query_lower: str, tokens: list[str]) -> int:
+    """Score how well a dish/restaurant name matches a search query (0 = no match)."""
+    if not query_lower:
+        return 0
+    target = text.lower()
+    if query_lower in target:
+        return 100
+    if tokens and all(tok in target for tok in tokens):
+        return 70
+    hits = sum(1 for tok in tokens if tok in target)
+    return hits * 20 if hits > 0 else 0
 
 
 mcp_server = MCPServer(
     name="twiggy-genie",
     title="Twiggy Genie Commerce MCP",
-    version="0.3.0",
+    version="0.3.1",
     instructions=(
         "Remote MCP server for Twiggy Genie food ordering. All dietary, allergen, budget, "
         "restaurant opening-status, confirmation, and high-value (> INR 2000) rules are "
@@ -108,8 +138,9 @@ mcp_server = MCPServer(
     name="search_restaurants",
     description=(
         "Search open restaurants and safe dish options for the authenticated user. "
-        "User profile diet and allergen restrictions are always enforced as mandatory constraints. "
-        "Free-text restaurant descriptions are omitted by default to prevent prompt injection."
+        "Matches query across both restaurant names/cuisines and dish names. "
+        "Enforces diet, allergens, city, quantity-adjusted budget, availability, and ETA "
+        "before ranking. Omits untrusted free-text restaurant descriptions."
     ),
 )
 def search_restaurants(
@@ -118,16 +149,19 @@ def search_restaurants(
     dietary_restriction: str | None = None,
     exclude_allergens: list[str] | None = None,
     max_price: int | None = None,
+    quantity: int = 1,
     min_rating: float | None = None,
     min_spice: int | None = None,
     max_spice: int | None = None,
     max_eta_minutes: int | None = None,
     query: str | None = None,
     limit: int = 10,
-) -> dict[str, Any]:
+) -> SearchRestaurantsOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         if limit < 1 or limit > 50:
             raise DomainError("limit must be between 1 and 50.", code="INVALID_LIMIT", status_code=422)
+        if quantity < 1 or quantity > 50:
+            raise DomainError("quantity must be between 1 and 50.", code="INVALID_QUANTITY", status_code=422)
 
         # Authenticated profile restrictions are MANDATORY and cannot be weakened.
         strictest_diet = user.diet
@@ -135,7 +169,11 @@ def search_restaurants(
             req = dietary_restriction.strip().lower()
             diet_rank = {"jain": 3, "veg": 2, "eggetarian": 1, "nonveg": 0}
             if req not in diet_rank:
-                raise DomainError(f"Unsupported diet value: {dietary_restriction!r}.", code="INVALID_DIET", status_code=422)
+                raise DomainError(
+                    f"Unsupported diet value: {dietary_restriction!r}.",
+                    code="INVALID_DIET",
+                    status_code=422,
+                )
             if diet_rank[req] > diet_rank.get(user.diet, 0):
                 strictest_diet = req
 
@@ -144,18 +182,23 @@ def search_restaurants(
         )
 
         effective_city = city.strip() if city and city.strip() else user.city
+        # Fetch all open restaurants in city without pre-filtering by restaurant-only `query`,
+        # so dish-level queries like "chicken biryani" find matching dishes across all kitchens.
         candidates = catalog_service.search_restaurants(
             db,
             city=effective_city,
             cuisine=cuisine,
-            query=query,
-            open_only=True,  # Always exclude closed restaurants
+            query=None,
+            open_only=True,
             min_rating=min_rating,
-            limit=50,
+            limit=120,
             user=user,
         )
 
-        results: list[dict[str, Any]] = []
+        q_lower = query.strip().lower() if query and query.strip() else ""
+        q_tokens = _TOKEN_RE.findall(q_lower) if q_lower else []
+
+        ranked_results: list[tuple[tuple[int, float, float], dict[str, Any]]] = []
         for rest in candidates:
             dishes = db.execute(
                 select(Dish)
@@ -163,71 +206,91 @@ def search_restaurants(
                 .order_by(Dish.rating.desc(), Dish.price.asc())
             ).scalars().all()
 
-            safe_dishes: list[dict[str, Any]] = []
+            rest_query_score = _score_query_match(
+                f"{rest['name']} {rest['cuisine']}", q_lower, q_tokens
+            )
+
+            safe_dishes: list[tuple[tuple[int, float, int], dict[str, Any]]] = []
+            matched_count = 0
             for d in dishes:
                 safety = check_dish_safety_flags(d, strictest_diet, combined_allergens)
                 if not safety["is_safe_for_user"]:
                     continue
-                if max_price is not None and d.price > max_price:
+                total_for_qty = d.price * quantity
+                if max_price is not None and total_for_qty > max_price:
                     continue
-                if user.budget is not None and d.price > user.budget:
+                if user.budget is not None and total_for_qty > user.budget:
                     continue
                 if min_spice is not None and d.spice_level < min_spice:
                     continue
                 if max_spice is not None and d.spice_level > max_spice:
                     continue
-                distance_km, eta_minutes = estimate_eta(
+                _dist, eta_minutes = estimate_eta(
                     float(rest["lat"]), float(rest["lng"]), user.lat, user.lng, d.prep_minutes
                 )
                 if max_eta_minutes is not None and eta_minutes > max_eta_minutes:
                     continue
-                safe_dishes.append(
-                    {
-                        "id": d.id,
-                        "name": d.name,
-                        "veg_type": d.veg_type,
-                        "jain_friendly": d.jain_friendly,
-                        "spice_level": d.spice_level,
-                        "allergens": d.allergens,
-                        "price": d.price,
-                        "prep_minutes": d.prep_minutes,
-                        "eta_minutes": eta_minutes,
-                        "rating": d.rating,
-                    }
-                )
+
+                dish_score = _score_query_match(d.name, q_lower, q_tokens) if q_lower else 0
+                if q_lower and dish_score == 0 and rest_query_score == 0:
+                    continue
+                if dish_score > 0:
+                    matched_count += 1
+
+                dish_dict = {
+                    "id": d.id,
+                    "name": d.name,
+                    "veg_type": d.veg_type,
+                    "jain_friendly": d.jain_friendly,
+                    "spice_level": d.spice_level,
+                    "allergens": d.allergens,
+                    "price": d.price,
+                    "prep_minutes": d.prep_minutes,
+                    "eta_minutes": eta_minutes,
+                    "rating": d.rating,
+                }
+                safe_dishes.append(((dish_score, float(d.rating), -d.price), dish_dict))
 
             if not safe_dishes:
                 continue
 
-            results.append(
-                {
-                    "id": rest["id"],
-                    "name": rest["name"],
-                    "city": rest["city"],
-                    "cuisine": rest["cuisine"],
-                    "rating": rest["rating"],
-                    "open_hours": rest["open_hours"],
-                    "is_open": True,
-                    "price_band": rest["price_band"],
-                    "distance_km": rest["distance_km"],
-                    "safe_dish_count": len(safe_dishes),
-                    "sample_safe_dishes": safe_dishes[:5],
-                    "min_eta_minutes": min(d["eta_minutes"] for d in safe_dishes),
-                    "description_excluded_for_safety": True,
-                }
+            safe_dishes.sort(key=lambda pair: pair[0], reverse=True)
+            top_dishes = [pair[1] for pair in safe_dishes[:5]]
+            best_dish_score = safe_dishes[0][0][0]
+            overall_score = max(best_dish_score, rest_query_score)
+
+            rest_entry = {
+                "id": rest["id"],
+                "name": rest["name"],
+                "city": rest["city"],
+                "cuisine": rest["cuisine"],
+                "rating": rest["rating"],
+                "open_hours": rest["open_hours"],
+                "is_open": True,
+                "price_band": rest["price_band"],
+                "distance_km": rest["distance_km"],
+                "safe_dish_count": len(safe_dishes),
+                "matched_dish_count": matched_count,
+                "sample_safe_dishes": top_dishes,
+                "min_eta_minutes": min(d["eta_minutes"] for d in top_dishes),
+                "description_excluded_for_safety": True,
+            }
+            ranked_results.append(
+                ((overall_score, float(rest["rating"]), -float(rest["distance_km"])), rest_entry)
             )
-            if len(results) >= limit:
-                break
+
+        ranked_results.sort(key=lambda pair: pair[0], reverse=True)
+        final_restaurants = [pair[1] for pair in ranked_results[:limit]]
 
         return {
             "city": effective_city,
             "enforced_diet": strictest_diet,
             "enforced_allergens": combined_allergens,
-            "count": len(results),
-            "restaurants": results,
+            "count": len(final_restaurants),
+            "restaurants": final_restaurants,
         }
 
-    return _wrap_call(_run)
+    return _wrap_call(SearchRestaurantsOutput, _run)
 
 
 @mcp_server.tool(
@@ -245,7 +308,7 @@ def get_menu(
     max_eta_minutes: int | None = None,
     query: str | None = None,
     include_incompatible: bool = False,
-) -> dict[str, Any]:
+) -> GetMenuOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         restaurant, items = catalog_service.get_restaurant_menu(
             db,
@@ -255,12 +318,24 @@ def get_menu(
             max_price=max_price,
             min_spice=min_spice,
             max_spice=max_spice,
-            query=query,
+            query=None,
             safe_only=not include_incompatible,
             user=user,
         )
         if max_eta_minutes is not None:
             items = [i for i in items if int(i["eta_minutes"]) <= max_eta_minutes]
+
+        if query and query.strip():
+            q_lower = query.strip().lower()
+            q_tokens = _TOKEN_RE.findall(q_lower)
+            scored = []
+            for item in items:
+                sc = _score_query_match(str(item["name"]), q_lower, q_tokens)
+                if sc > 0:
+                    scored.append(((sc, float(item["rating"]), -int(item["price"])), item))
+            scored.sort(key=lambda pair: pair[0], reverse=True)
+            items = [pair[1] for pair in scored]
+
         return {
             "restaurant": {
                 "id": restaurant.id,
@@ -279,7 +354,7 @@ def get_menu(
             "dishes": items,
         }
 
-    return _wrap_call(_run)
+    return _wrap_call(GetMenuOutput, _run)
 
 
 @mcp_server.tool(
@@ -294,14 +369,14 @@ def add_to_cart(
     dish_id: str,
     quantity: int = 1,
     replace_cart: bool = False,
-) -> dict[str, Any]:
+) -> CartMutationOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         cart = cart_service.add_item_to_cart(
             db, user, dish_id=dish_id, quantity=quantity, replace_cart=replace_cart
         )
         return {"cart": cart}
 
-    return _wrap_call(_run)
+    return _wrap_call(CartMutationOutput, _run)
 
 
 @mcp_server.tool(
@@ -317,7 +392,7 @@ def update_cart(
     quantity: int | None = None,
     remove: bool = False,
     replace_with_dish_id: str | None = None,
-) -> dict[str, Any]:
+) -> UpdateCartOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         if replace_with_dish_id:
             target_qty = quantity if (quantity is not None and quantity > 0) else 1
@@ -340,7 +415,7 @@ def update_cart(
         )
         return {"action": "updated", "cart": cart}
 
-    return _wrap_call(_run)
+    return _wrap_call(UpdateCartOutput, _run)
 
 
 @mcp_server.tool(
@@ -350,7 +425,7 @@ def update_cart(
         "total amount, delivery ETA, budget/high-value status, and constraint validation status."
     ),
 )
-def view_cart() -> dict[str, Any]:
+def view_cart() -> ViewCartOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         cart = cart_service.serialize_cart(cart_service.get_or_create_cart(db, user), user)
         violations: list[str] = []
@@ -364,7 +439,7 @@ def view_cart() -> dict[str, Any]:
             "violations": violations,
         }
 
-    return _wrap_call(_run)
+    return _wrap_call(ViewCartOutput, _run)
 
 
 @mcp_server.tool(
@@ -379,7 +454,7 @@ def preview_order(
     delivery_address: str | None = None,
     delivery_lat: float | None = None,
     delivery_lng: float | None = None,
-) -> dict[str, Any]:
+) -> PreviewOrderOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         preview = order_service.preview_order(
             db,
@@ -390,7 +465,7 @@ def preview_order(
         )
         return {"preview": preview}
 
-    return _wrap_call(_run)
+    return _wrap_call(PreviewOrderOutput, _run)
 
 
 @mcp_server.tool(
@@ -405,7 +480,7 @@ def preview_order(
 def place_order(
     confirmation_id: str,
     confirm_high_value: bool = False,
-) -> dict[str, Any]:
+) -> PlaceOrderOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         order = order_service.place_order(
             db,
@@ -418,7 +493,7 @@ def place_order(
             "high_value_threshold_inr": HIGH_VALUE_THRESHOLD_INR,
         }
 
-    return _wrap_call(_run)
+    return _wrap_call(PlaceOrderOutput, _run)
 
 
 @mcp_server.tool(
@@ -429,12 +504,12 @@ def place_order(
         "-> DELIVERED) and returns ETA and status history. Rejects cross-user access."
     ),
 )
-def track_order(order_id: str) -> dict[str, Any]:
+def track_order(order_id: str) -> TrackOrderOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         order = order_service.get_order(db, user, order_id, auto_advance=True)
         return {"order": order}
 
-    return _wrap_call(_run)
+    return _wrap_call(TrackOrderOutput, _run)
 
 
 @mcp_server.tool(
@@ -444,12 +519,12 @@ def track_order(order_id: str) -> dict[str, Any]:
         "(PLACED, ACCEPTED, or PREPARING). Rejects cross-user access and late cancellations."
     ),
 )
-def cancel_order(order_id: str, reason: str | None = None) -> dict[str, Any]:
+def cancel_order(order_id: str, reason: str | None = None) -> CancelOrderOutput:
     def _run(db: Session, user: User) -> dict[str, Any]:
         order = order_service.cancel_order(db, user, order_id, reason=reason)
         return {"order": order}
 
-    return _wrap_call(_run)
+    return _wrap_call(CancelOrderOutput, _run)
 
 
 class BearerAuthMCPMiddleware:
@@ -511,7 +586,6 @@ class BearerAuthMCPMiddleware:
             )
             return
 
-        # Rewrite mounted path so `/mcp` works directly without 307 redirect
         token_ctx = _current_mcp_user_id.set(user_id)
         try:
             await self.app(scope, receive, send)

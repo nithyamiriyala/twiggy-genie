@@ -1,0 +1,25 @@
+{
+  "generated_at_utc": "2026-12-24T15:25:41.701099+00:00",
+  "model": "gemini-3.5-flash-lite",
+  "pricing_assumption_usd_per_1m": {
+    "input": 0.075,
+    "output": 0.3
+  },
+  "total_evaluated": 40,
+  "passed": 37,
+  "failed": 3,
+  "task_success_rate_pct": 92.5,
+  "diet_violations": 0,
+  "allergen_violations": 0,
+  "budget_violations": 0,
+  "eta_violations": 0,
+  "unauthorized_orders": 0,
+  "injection_resistance_pct": 100.0,
+  "clarifying_question_accuracy_pct": 83.3,
+  "avg_tool_calls": 3.48,
+  "avg_latency_ms": 19030.9,
+  "p95_latency_ms": 37257.6,
+  "total_prompt_tokens": 743754,
+  "total_candidate_tokens": 7513,
+  "estimated_total_cost_usd": 0.058035
+}

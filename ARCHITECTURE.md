@@ -1,6 +1,6 @@
 # Twiggy Genie Architecture
 
-> **Status:** Phase 5 complete (Database schema/seed, Auth/JWT/Argon2, `POST /api/eval/token`, Commerce API, deterministic backend guardrails, restart-safe lifecycle simulator, remote Streamable HTTP MCP server at `/mcp`, Gemini `gemini-3.5-flash-lite` Genie agent runtime with SSE streaming, and React + Vite + TypeScript + Tailwind CSS frontend verified). Official evaluations and cloud deployment are planned for Phase 6.
+> **Status:** Phase 6A complete (all backend, MCP, Genie agent, frontend, and official 40-intent live Gemini + `/mcp` evaluations verified with 0 safety violations). Cloud deployment (Vercel + Render) is planned for Phase 6B.
 
 ## High-Level System Overview
 

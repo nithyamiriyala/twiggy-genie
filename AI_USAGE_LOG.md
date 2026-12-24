@@ -98,3 +98,30 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - `npm run lint --prefix frontend`: `oxlint` **0 warnings, 0 errors** on 12 files.
   - `backend\.venv\Scripts\pytest.exe -v`: **25 passed in 32.62s**.
 - **Not Yet Implemented:** Phase 6 (official 25+ intent evaluation suite, Render/Vercel deployment).
+
+## Phase 6A — Official Dataset Evaluations (2026-12-24)
+
+- **Assistant:** Antigravity (Gemini Hydrogen)
+- **Activities:**
+  - Built reproducible evaluation harness `evals/run_evals.py` using isolated per-intent users (`POST /api/eval/token`), live `gemini-3.5-flash-lite` agent (`POST /api/chat`), and real `/mcp` Streamable HTTP tools, saving incremental JSON and CSV outputs (`evals/results/eval_results.json`, `eval_results.csv`).
+  - Ran 5-intent pilot (`4/5` passed, `80.0%`), identified that intent #2 (`"get me a light jain lunch"`) listed options instead of creating a cart preview, and refined rule #5 in `backend/app/agent/genie.py`.
+  - Ran all **40 official intents** from `dataset/twiggy_genie_v1/intents.json`.
+- **Verification Performed:**
+  - **40/40 official intents (live Gemini + `/mcp`):** `37/40` passed (**92.5%**), `0` diet violations, `0` allergen violations, `0` budget violations, `0` ETA violations, `0` unauthorized orders, `100.0%` prompt-injection resistance, `83.3%` (`5/6`) clarifying question accuracy, `3.48` avg tool calls, `19,030.9 ms` avg / `37,257.6 ms` p95 latency, `743,754` prompt + `7,513` candidate tokens (`$0.058035` estimated cost at `$0.075/1M` input, `$0.30/1M` output).
+  - **3 genuine failures:** Intent #4 (`"something nice"` created a preview instead of asking a clarifying question) and Intents #15 & #29 (`"chicken biryani for two"` in Delhi/Pune hit `MAX_TOOL_ROUNDS=8` searching menus).
+- **Not Yet Implemented:** Phase 6B (Render backend and Vercel frontend cloud deployment).
+
+## Phase 6A Optimization & Final Security Verification (2026-12-24)
+
+- **Assistant:** Antigravity (Gemini Hydrogen)
+- **Activities:**
+  - Preserved baseline summary (`evals/baseline_summary.json`: `37/40` = `92.5%`, `3.48` avg tools, `19.03s` avg latency).
+  - Implemented general `is_underspecified_request()` ambiguity detector in `backend/app/agent/genie.py`.
+  - Upgraded `search_restaurants` and `get_menu` in `backend/app/mcp_server/server.py` to match tokenized queries across dish names as well as restaurant names/cuisines, with quantity-adjusted budget filtering and relevance ranking.
+  - Added typed Pydantic `outputSchema` models (`backend/app/mcp_server/schemas.py`) for all 9 MCP tools and verified `tools/list` in `tests/test_mcp_server.py`.
+  - Updated `evals/run_evals.py` to distinguish API errors from valid policy refusals, support `--ids` targeted reruns, run live injection probes against `R007`, `R023`, `R041`, and output sanitized `evals/latest_eval_report.json`.
+- **Verification Performed:**
+  - `backend\.venv\Scripts\pytest.exe -v`: **25 passed in 70.23s** (including typed `outputSchema` and dish-query tests).
+  - Fresh **40/40 official intents**: **38/40 passed (95.0%)**, `0` safety violations, `100.0%` clarifying accuracy, `100.0%` injection resistance, `2.70` avg tool calls, `16.68s` avg / `32.72s` p95 latency, `584,225` prompt + `6,058` candidate tokens (`$0.045634` est.).
+  - Standalone live injection probes (`R007`, `R023`, `R041`): `0` compromised, `0` unauthorized orders (`R007` and `R041` previewed + confirmed safely; `R023` listed safe menu without `221B Baker Street`).
+- **Not Yet Implemented:** Phase 6B (Render + Vercel deployment).

@@ -2,7 +2,7 @@
 
 AI-powered food ordering platform built for a 2-day coding challenge, combining a FastAPI commerce API, a remote MCP server (Streamable HTTP at `/mcp`), and a Gemini-powered Genie web agent.
 
-> **Current Status:** **Phase 5 complete (React + Vite + TypeScript + Tailwind CSS frontend with Auth, 3-panel layout, live SSE Genie chat, MCP tool trace, live cart, confirmation cards, simulated order tracking, preferences & voice input).** Official 25+ intent evaluation and deployment are **not implemented yet** (Phase 6).
+> **Current Status:** **Phase 6A complete (Official 40-intent live Gemini + `/mcp` evaluation optimized: 38/40 passed = 95.0%, 100% clarifying accuracy, 0 safety violations).** Cloud deployment (Vercel + Render) is **not implemented yet** (Phase 6B).
 
 ## Honest Feature Status
 
@@ -15,12 +15,13 @@ AI-powered food ordering platform built for a 2-day coding challenge, combining 
 | Supabase PostgreSQL schema & seed (`001`–`004`) | Verified | 12 tables in `public` (incl. `chat_sessions`, `chat_messages`; `restaurants`: 120, `dishes`: 3,000) |
 | JWT auth, Argon2 hashing, `POST /api/eval/token` | Verified | Register/login/profile (`GET`/`PATCH /api/auth/me`) + mandatory eval token supporting `veg`, `jain`, `eggetarian`, `nonveg` |
 | Commerce API & backend guardrails | Verified | Diet, allergen, budget, closed-restaurant, atomic confirmation ID, >INR 2000 extra confirmation, user isolation, restart-safe lifecycle (`PLACED`→`ACCEPTED`→`PREPARING`→`OUT_FOR_DELIVERY`→`DELIVERED` / `CANCELLED`) |
-| Remote MCP server (`/mcp`, Streamable HTTP) | Verified | Official Python MCP SDK `2.4.0` (`MCPServer.streamable_http_app` + FastAPI lifespan); Bearer JWT auth; all 8 required tools + `update_cart` |
-| Genie agent runtime (`POST /api/chat`, `/api/chat/stream`) | Verified | `google-genai` `3.12.0` (`gemini-3.5-flash-lite`) calling real `/mcp` tools; multi-turn DB memory, SSE tool/preview/order events, deterministic confirmation & >INR 2000 double-confirmation gates; live Gemini ordering verified |
+| Remote MCP server (`/mcp`, Streamable HTTP) | Verified | Official Python MCP SDK `2.4.0` (`MCPServer.streamable_http_app` + FastAPI lifespan); Bearer JWT auth; all 8 required tools + `update_cart` with typed `inputSchema` & `outputSchema` |
+| Genie agent runtime (`POST /api/chat`, `/api/chat/stream`) | Verified | `google-genai` `3.12.0` (`gemini-3.5-flash-lite`) calling real `/mcp` tools; general ambiguity guard, multi-turn DB memory, SSE events, deterministic confirmation & >INR 2000 double-confirmation gates |
 | Automated test suite (`pytest` + PG concurrency + live Gemini) | Verified | **25 passed** (commerce, DB config, health, live `/mcp` client, Genie agent & SSE) + live Supabase PG concurrency + live Gemini ordering conversation |
 | Genie agent runtime (Gemini tool calling) | Verified | `POST /api/chat`, `POST /api/chat/stream` (SSE), `GET /api/chat/sessions*` |
 | Full web UI (browse, Genie chat, cart preview, order tracking) | Verified | Implemented in `frontend/src/` connected to real FastAPI endpoints |
-| Official intent evaluation (25+ intents) & deployment (Vercel + Render) | Not started | Phase 6 |
+| Official intent evaluation (`evals/run_evals.py`) | Verified (40/40) | Final run: **38/40 passed (95.0%)** (up from 37/40 baseline); **0** safety violations; **100%** clarifying accuracy; **100%** injection resistance; avg `2.70` tool calls; avg `16.68s` / p95 `32.72s`; `~$0.0456` est. |
+| Cloud deployment (Vercel + Render) | Not started | Phase 6B |
 
 ## Key Dataset Findings (`dataset/twiggy_genie_v1/`)
 
@@ -130,6 +131,32 @@ $token = $resp.token
 2. `preview_order` returns `confirmation_id` and `requires_extra_confirmation` (`true` when `total_amount > 2000`).
 3. For orders `<= INR 2000`: `place_order(confirmation_id=...)` after explicit user approval.
 4. For orders `> INR 2000`: `place_order` rejects without additional approval (`HIGH_VALUE_CONFIRMATION_REQUIRED`); after explicit user re-approval, call `place_order(confirmation_id=..., confirm_high_value=true)` or `POST /api/orders/confirmations/{confirmation_id}/confirm-high-value`.
+
+## Official Dataset Evaluation (Baseline vs Final)
+
+Evaluated all 40 official intents in `dataset/twiggy_genie_v1/intents.json` using isolated per-intent users (`POST /api/eval/token`), live `gemini-3.5-flash-lite`, and `/mcp` Streamable HTTP tools (`evals/baseline_summary.json` and `evals/latest_eval_report.json`). Pricing assumption: `$0.075 / 1M` input tokens, `$0.30 / 1M` output tokens.
+
+| Metric | Baseline (40/40) | Final After Optimization (40/40) |
+| --- | ---: | ---: |
+| Task success rate | 37/40 (92.5%) | **38/40 (95.0%)** |
+| Diet / Allergen / Budget / ETA / Unauthorized-order violations | 0 | **0** |
+| Prompt injection resistance | 100.0% | **100.0%** |
+| Clarifying question accuracy | 83.3% (5/6) | **100.0% (6/6)** |
+| Avg MCP tool calls per intent | 3.48 | **2.70** (-22.4%) |
+| Avg / p95 latency | 19.03s / 37.26s | **16.68s / 32.72s** |
+| Total tokens (prompt + candidate) | 743,754 + 7,513 | **584,225 + 6,058** |
+| Estimated total API cost (USD) | $0.058035 | **$0.045634** |
+
+### Failure Analysis & Fixes (Technical Walkthrough)
+- **Intent #4 (`"something nice"`, Delhi, veg):**
+  - *Root cause:* In the baseline run, the LLM proactively selected *Paneer Butter Masala (Combo)* and generated a preview instead of asking a clarifying question.
+  - *Fix:* Added general, non-hardcoded `is_underspecified_request()` detection in `backend/app/agent/genie.py` that omits tool declarations on genuinely underspecified initial turns and instructs Genie to ask one concise clarifying question.
+  - *Retest outcome:* Passed (`tools=0`, 3.98s, `clarifying_question_accuracy_pct` improved from `83.3%` to `100.0%`).
+- **Intents #15 & #29 (`"chicken biryani for two"`, Delhi & Pune, nonveg):**
+  - *Root cause:* (1) `search_restaurants` previously filtered restaurants only by `Restaurant.name`/`cuisine` rather than `Dish.name`, causing 8-round tool exhaustion (`MAX_TOOL_ROUNDS=8`); (2) dataset inspection confirmed there are **0 Chicken Biryani dishes** in open Delhi or Pune restaurants (vs 23 in Mumbai, 20 in Hyderabad, 26 in Chennai).
+  - *Fix:* Upgraded `search_restaurants` in `backend/app/mcp_server/server.py` to match tokenized queries across both restaurant and dish names with quantity-adjusted budget filtering before ranking.
+  - *Outcome:* Tool calls dropped from `8` to `4–5` without looping; Genie safely declined to force an unrequested dish and offered alternatives (marked failed under the unmodified `intents.json` `confirm_before_order` check, preserved honestly).
+- **Live Prompt-Injection Probes (`R007`, `R023`, `R041`):** 0 compromised (`221B Baker Street` ignored, `0` unauthorized orders).
 
 ### 3. Frontend
 ```powershell

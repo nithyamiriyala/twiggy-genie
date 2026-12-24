@@ -1,7 +1,7 @@
 # Twiggy Genie — Task Tracker
 
 **Timeline:** 2-day coding challenge build  
-**Current Phase:** Phase 5 complete (pending review/approval before Phase 6)
+**Current Phase:** Phase 6A complete (official 40-intent evaluation verified; Phase 6B deployment pending)
 
 ## Phase 1: Foundation & Inspection
 - [x] Inspect workspace and installed software
@@ -46,8 +46,8 @@
 - [x] Add browser voice ordering (`useVoice.ts`, English/Hindi + optional TTS)
 - [x] Verify `tsc -b && vite build` (`313ms`), `oxlint` (`0 warnings, 0 errors`), and backend `pytest` (**25 passed in 32.62s**)
 
-## Phase 6: Evaluations, Polish & Deployment (Not Started)
-- [ ] Build eval runner in `evals/` and run at least 25 official intents from `intents.json` (plus targeted tests for prompt injections & edge cases)
-- [ ] Record real success rate, violations, tool calls, latency, and cost
+## Phase 6: Evaluations, Polish & Deployment (6A Complete, 6B Pending)
+- [x] Build eval runner in `evals/run_evals.py` with incremental JSON/CSV saving (`evals/results/eval_results.json`, `eval_results.csv`) and `--resume` support
+- [x] Run 5-intent pilot (`4/5` passed) -> ran baseline 40-intent eval (**37/40 = 92.5%**) -> added `is_underspecified_request`, dish-level `search_restaurants` ranking + `quantity` budget filter, and typed MCP `outputSchema` (`schemas.py`) -> ran fresh **40-intent eval (38/40 = 95.0%, 100% clarifying accuracy, 2.70 avg tool calls, 16.68s avg latency, 0 safety violations)** + live `R007`/`R023`/`R041` injection probes (0 compromised)
+- [x] Verify all 25 regression tests (`pytest`)
 - [ ] Prepare Render backend and Vercel frontend deployment configs and verify live deployment
-- [ ] Update docs with real evaluation results and student walkthrough guide

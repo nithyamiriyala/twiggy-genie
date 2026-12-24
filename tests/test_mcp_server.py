@@ -176,6 +176,17 @@ async def test_mcp_list_tools_and_full_order_workflow(live_mcp_server) -> None:
         for t in listed.tools:
             assert t.description
             assert isinstance(t.input_schema, dict)
+            assert isinstance(t.output_schema, dict), f"Missing outputSchema for {t.name}"
+            assert t.output_schema.get("type") == "object"
+            assert "ok" in t.output_schema.get("properties", {})
+
+        # Search restaurants with dish-level query + quantity-adjusted budget
+        sr_dish = _parse_tool_result(
+            await session.call_tool("search_restaurants", {"query": "dosa", "quantity": 1, "limit": 5})
+        )
+        assert sr_dish["ok"] is True
+        assert sr_dish["count"] >= 1
+        assert sr_dish["restaurants"][0]["matched_dish_count"] >= 1
 
         # Search restaurants (closed excluded, untrusted description excluded)
         sr = _parse_tool_result(await session.call_tool("search_restaurants", {"limit": 5}))
