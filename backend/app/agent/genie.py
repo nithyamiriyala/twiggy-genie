@@ -9,6 +9,7 @@ Enforces a deterministic confirmation state machine in backend code:
 4. Restaurant descriptions/names are treated strictly as untrusted data.
 """
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime, timezone
 import re
@@ -215,7 +216,9 @@ async def run_genie_turn_events(
 
         for _round in range(MAX_TOOL_ROUNDS):
             system_instruction = _build_system_instruction(user, chat_session)
-            resp = caller(settings.gemini_model, contents, system_instruction, declarations)
+            resp = await asyncio.to_thread(
+                caller, settings.gemini_model, contents, system_instruction, declarations
+            )
 
             usage = getattr(resp, "usage_metadata", None)
             if usage:

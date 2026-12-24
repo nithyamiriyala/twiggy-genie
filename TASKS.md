@@ -1,7 +1,7 @@
 # Twiggy Genie — Task Tracker
 
 **Timeline:** 2-day coding challenge build  
-**Current Phase:** Phase 4 complete (pending review/approval before Phase 5)
+**Current Phase:** Phase 5 complete (pending review/approval before Phase 6)
 
 ## Phase 1: Foundation & Inspection
 - [x] Inspect workspace and installed software
@@ -38,11 +38,13 @@
 - [x] Enforce deterministic confirmation gate, untrusted-data framing, explicit approval before `place_order`, and 2-turn approval for >INR 2000 orders
 - [x] Verify agent pytest suite (`tests/test_genie_agent.py`) + live Gemini ordering conversation (`32.57s`)
 
-## Phase 5: Frontend Web App (Not Started)
-- [ ] Build restaurant browsing, menu view, dietary/allergen profile controls
-- [ ] Build Genie chat UI with structured cart preview cards and explicit confirm/edit buttons
-- [ ] Build order lifecycle tracker and cancellation UI
-- [ ] Connect frontend to Render backend API and handle loading/error states cleanly
+## Phase 5: Frontend Web App (Complete)
+- [x] Build signup/login/onboarding (`AuthView.tsx`), preferences editor (`PreferencesModal.tsx`), and session-expiry handling
+- [x] Build 3-panel responsive layout (`App.tsx`) with mobile navigation & cart drawers
+- [x] Build live SSE Genie chat (`api.ts`, `ToolTrace.tsx`, `OrderPreviewCard.tsx`) with non-blocking `asyncio.to_thread` Gemini calls
+- [x] Build live `CartSidebar.tsx` and simulated order lifecycle tracker (`OrdersView.tsx`) with cancellation
+- [x] Add browser voice ordering (`useVoice.ts`, English/Hindi + optional TTS)
+- [x] Verify `tsc -b && vite build` (`313ms`), `oxlint` (`0 warnings, 0 errors`), and backend `pytest` (**25 passed in 32.62s**)
 
 ## Phase 6: Evaluations, Polish & Deployment (Not Started)
 - [ ] Build eval runner in `evals/` and run at least 25 official intents from `intents.json` (plus targeted tests for prompt injections & edge cases)

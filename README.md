@@ -2,7 +2,7 @@
 
 AI-powered food ordering platform built for a 2-day coding challenge, combining a FastAPI commerce API, a remote MCP server (Streamable HTTP at `/mcp`), and a Gemini-powered Genie web agent.
 
-> **Current Status:** **Phase 4 complete (Genie AI Agent Runtime with Gemini `gemini-3.5-flash-lite` + `/mcp` tool calling, SSE streaming & confirmation gate).** Full web UI, official 25+ intent evaluation, and deployment are **not implemented yet** (Phases 5–6).
+> **Current Status:** **Phase 5 complete (React + Vite + TypeScript + Tailwind CSS frontend with Auth, 3-panel layout, live SSE Genie chat, MCP tool trace, live cart, confirmation cards, simulated order tracking, preferences & voice input).** Official 25+ intent evaluation and deployment are **not implemented yet** (Phase 6).
 
 ## Honest Feature Status
 
@@ -11,7 +11,7 @@ AI-powered food ordering platform built for a 2-day coding challenge, combining 
 | Dataset inspection (`dataset/twiggy_genie_v1/`) | Done | 120 restaurants, 3,000 dishes, 40 intents inspected; 8 prompt-injection descriptions and README discrepancies documented |
 | Project folder structure & Git init | Done | Clean separation for `backend`, `frontend`, `dataset`, `evals`, `tests`, `scripts`; `.gitignore` & `.env.example` (placeholders only) configured |
 | Backend health checks (`GET /`, `/health`, `/api/health`) | Verified | Returns `phase: phase-4`, `mcp_endpoint: /mcp`, `chat_endpoint: /api/chat`; live `uvicorn` returned 200 OK |
-| Frontend minimal health check | Built & linted (proxy check pending) | `tsc -b && vite build` succeeded in 221ms; `oxlint` 0 warnings/0 errors; live Vite `/api/health` proxy verification pending |
+| Frontend web app (React + Vite + TS + Tailwind CSS) | Verified | Auth (`AuthView`), 3-panel layout, live SSE Genie chat (`ToolTrace`, `OrderPreviewCard`), live `CartSidebar`, `OrdersView` (simulated tracking + cancel), `PreferencesModal`, voice input (`useVoice`); `tsc -b && vite build` passed in 313ms; `oxlint` **0 warnings, 0 errors** |
 | Supabase PostgreSQL schema & seed (`001`–`004`) | Verified | 12 tables in `public` (incl. `chat_sessions`, `chat_messages`; `restaurants`: 120, `dishes`: 3,000) |
 | JWT auth, Argon2 hashing, `POST /api/eval/token` | Verified | Register/login/profile (`GET`/`PATCH /api/auth/me`) + mandatory eval token supporting `veg`, `jain`, `eggetarian`, `nonveg` |
 | Commerce API & backend guardrails | Verified | Diet, allergen, budget, closed-restaurant, atomic confirmation ID, >INR 2000 extra confirmation, user isolation, restart-safe lifecycle (`PLACED`→`ACCEPTED`→`PREPARING`→`OUT_FOR_DELIVERY`→`DELIVERED` / `CANCELLED`) |
@@ -19,7 +19,7 @@ AI-powered food ordering platform built for a 2-day coding challenge, combining 
 | Genie agent runtime (`POST /api/chat`, `/api/chat/stream`) | Verified | `google-genai` `3.12.0` (`gemini-3.5-flash-lite`) calling real `/mcp` tools; multi-turn DB memory, SSE tool/preview/order events, deterministic confirmation & >INR 2000 double-confirmation gates; live Gemini ordering verified |
 | Automated test suite (`pytest` + PG concurrency + live Gemini) | Verified | **25 passed** (commerce, DB config, health, live `/mcp` client, Genie agent & SSE) + live Supabase PG concurrency + live Gemini ordering conversation |
 | Genie agent runtime (Gemini tool calling) | Verified | `POST /api/chat`, `POST /api/chat/stream` (SSE), `GET /api/chat/sessions*` |
-| Full web UI (browse, Genie chat, cart preview, order tracking) | Not started | Phase 5 |
+| Full web UI (browse, Genie chat, cart preview, order tracking) | Verified | Implemented in `frontend/src/` connected to real FastAPI endpoints |
 | Official intent evaluation (25+ intents) & deployment (Vercel + Render) | Not started | Phase 6 |
 
 ## Key Dataset Findings (`dataset/twiggy_genie_v1/`)

@@ -85,3 +85,16 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - `tests/test_genie_agent.py`: **3 passed in 25.58s** (MCP schema conversion, premature/unapproved `place_order` blocking, multi-turn edit, >INR 2000 two-approval gate, SSE streaming, user isolation).
   - Live `gemini-3.5-flash-lite` ordering conversation (`verify_live_genie.py`): **PASSED in 32.57s** (`search_restaurants` -> `add_to_cart` -> `preview_order` -> explicit user approval -> `place_order`, `3,620` prompt / `164` candidate tokens).
 - **Not Yet Implemented:** Phases 5–6 (full React web UI, official 25+ intent evals, Vercel/Render deployment).
+
+## Phase 5 — Twiggy Genie React Frontend & Streaming UX (2026-12-22)
+
+- **Assistant:** Antigravity (Gemini Hydrogen / Helium)
+- **Activities:**
+  - Updated `backend/app/agent/genie.py` to run blocking Gemini SDK calls inside `asyncio.to_thread(...)` so SSE tool events stream immediately without blocking the FastAPI event loop.
+  - Built consumer-facing UI in `frontend/src/` using warm orange (`#F97316`), cream (`#FFFBF5`), white, and charcoal (`#1C1917`): `types/api.ts`, `lib/api.ts` (REST + SSE client), `hooks/useVoice.ts` (Web Speech API EN/HI + optional TTS), `components/AuthView.tsx`, `CartSidebar.tsx`, `PreferencesModal.tsx`, `OrdersView.tsx`, `ToolTrace.tsx`, `OrderPreviewCard.tsx`, and 3-panel responsive `App.tsx`.
+  - Fixed React `oxlint` warnings in `OrdersView.tsx` and `App.tsx` (0 warnings, 0 errors).
+- **Verification Performed:**
+  - `npm run build --prefix frontend`: `tsc -b && vite build` passed in **313ms** (`dist/assets/index-B1g1Oajf.js` 272.53 kB).
+  - `npm run lint --prefix frontend`: `oxlint` **0 warnings, 0 errors** on 12 files.
+  - `backend\.venv\Scripts\pytest.exe -v`: **25 passed in 32.62s**.
+- **Not Yet Implemented:** Phase 6 (official 25+ intent evaluation suite, Render/Vercel deployment).
