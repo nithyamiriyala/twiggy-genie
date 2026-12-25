@@ -4,6 +4,7 @@ import { CartSidebar } from './components/CartSidebar'
 import { OrderPreviewCard } from './components/OrderPreviewCard'
 import { OrdersView } from './components/OrdersView'
 import { PreferencesModal } from './components/PreferencesModal'
+import { SafeMarkdown } from './components/SafeMarkdown'
 import { ToolTrace } from './components/ToolTrace'
 import { useVoice } from './hooks/useVoice'
 import {
@@ -51,6 +52,7 @@ export function App() {
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
   const [pendingConfirmationId, setPendingConfirmationId] = useState<string | null>(null)
   const [extraConfirmationGranted, setExtraConfirmationGranted] = useState(false)
+  const [effectiveBudget, setEffectiveBudget] = useState<number | null>(null)
   const [messages, setMessages] = useState<UiChatMessage[]>([])
 
   const [cart, setCart] = useState<Cart | null>(null)
@@ -73,6 +75,7 @@ export function App() {
     setCurrentSessionId(null)
     setPendingConfirmationId(null)
     setExtraConfirmationGranted(false)
+    setEffectiveBudget(null)
     setSessionExpiredMsg(expiredMsg)
   }, [])
 
@@ -156,6 +159,7 @@ export function App() {
       setCurrentSessionId(detail.id)
       setPendingConfirmationId(detail.pending_confirmation_id)
       setExtraConfirmationGranted(detail.extra_confirmation_granted)
+      setEffectiveBudget(null)
       setMessages(
         detail.messages.map((m) => ({
           id: m.id,
@@ -183,6 +187,7 @@ export function App() {
     setCurrentSessionId(null)
     setPendingConfirmationId(null)
     setExtraConfirmationGranted(false)
+    setEffectiveBudget(null)
     setMessages([])
     setChatError(null)
     setMobileNavOpen(false)
@@ -238,6 +243,9 @@ export function App() {
               setCurrentSessionId(s.session_id)
               setPendingConfirmationId(s.pending_confirmation_id)
               setExtraConfirmationGranted(s.extra_confirmation_granted)
+              if (s.effective_budget !== undefined) {
+                setEffectiveBudget(s.effective_budget)
+              }
             },
             onToolCall: (tc) => {
               updateAssistant((m) => ({
@@ -290,6 +298,9 @@ export function App() {
               setCurrentSessionId(msg.session_id)
               setPendingConfirmationId(msg.pending_confirmation_id)
               setExtraConfirmationGranted(msg.extra_confirmation_granted)
+              if (msg.effective_budget !== undefined) {
+                setEffectiveBudget(msg.effective_budget)
+              }
               updateAssistant((m) => ({
                 ...m,
                 content: msg.reply,
@@ -545,7 +556,9 @@ export function App() {
                 <p className="text-xs text-stone-500">
                   Enforcing <span className="font-semibold uppercase">{user.diet}</span>
                   {user.allergens.length > 0 ? ` · Avoiding ${user.allergens.join(', ')}` : ''}
-                  {user.budget !== null ? ` · Budget ₹${user.budget}` : ''}
+                  {(effectiveBudget ?? user.budget) !== null
+                    ? ` · Budget ₹${effectiveBudget ?? user.budget}`
+                    : ''}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -624,7 +637,11 @@ export function App() {
                       )}
 
                       {msg.content ? (
-                        <div className="whitespace-pre-wrap">{msg.content}</div>
+                        msg.role === 'assistant' ? (
+                          <SafeMarkdown content={msg.content} />
+                        ) : (
+                          <div className="whitespace-pre-wrap">{msg.content}</div>
+                        )
                       ) : msg.streaming ? (
                         <div className="flex items-center gap-2 text-xs text-stone-500 py-1">
                           <span className="h-2 w-2 rounded-full bg-[#F97316] animate-ping" />
@@ -757,6 +774,7 @@ export function App() {
         <CartSidebar
           cart={cart}
           user={user}
+          effectiveBudget={effectiveBudget}
           busyDishId={cartBusyDishId}
           onUpdateQty={(did, q) => void handleCartQty(did, q)}
           onRemoveItem={(did) => void handleCartQty(did, 0)}
@@ -776,6 +794,7 @@ export function App() {
             <CartSidebar
               cart={cart}
               user={user}
+              effectiveBudget={effectiveBudget}
               busyDishId={cartBusyDishId}
               onUpdateQty={(did, q) => void handleCartQty(did, q)}
               onRemoveItem={(did) => void handleCartQty(did, 0)}

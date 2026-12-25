@@ -57,6 +57,28 @@ _FOOD_SPEC_RE = re.compile(
 )
 
 
+_REQUESTED_BUDGET_RE = re.compile(
+    r"\b(?:under|below|within|max(?:imum)?(?:\s+budget)?(?:\s+of)?|budget(?:\s+of)?|less\s+than|up\s+to)\s*(?:rs\.?|inr|₹)?\s*(\d{2,5})\b",
+    re.I,
+)
+
+
+def extract_requested_budget(text: str) -> int | None:
+    """Extract an explicit per-request budget cap (e.g. 'under 300', 'within ₹400')."""
+    matches = _REQUESTED_BUDGET_RE.findall(text)
+    if not matches:
+        return None
+    vals = [int(m) for m in matches if int(m) > 0]
+    return min(vals) if vals else None
+
+
+def resolve_effective_budget(profile_budget: int | None, requested_budget: int | None) -> int | None:
+    """Return the stricter budget when a user specifies a per-request cap."""
+    if profile_budget is not None and requested_budget is not None:
+        return min(profile_budget, requested_budget)
+    return requested_budget if requested_budget is not None else profile_budget
+
+
 def is_underspecified_request(
     text: str, *, has_prior_history: bool, has_cart_items: bool
 ) -> bool:
@@ -83,9 +105,15 @@ def is_explicit_approval(text: str) -> bool:
     return bool(_APPROVAL_RE.search(cleaned))
 
 
-def _build_system_instruction(user: User, session: ChatSession) -> str:
+def _build_system_instruction(
+    user: User, session: ChatSession, effective_budget: int | None = None
+) -> str:
     allergens = ", ".join(user.allergens) if user.allergens else "none"
-    budget = f"INR {user.budget}" if user.budget is not None else "no fixed budget"
+    budget = (
+        f"INR {effective_budget}"
+        if effective_budget is not None
+        else ("INR " + str(user.budget) if user.budget is not None else "no fixed budget")
+    )
     return (
         "You are Twiggy Genie, a helpful, safety-first food ordering assistant.\n"
         f"Authenticated User Profile:\n"
@@ -185,6 +213,9 @@ async def run_genie_turn_events(
     db.add(user_msg)
     db.commit()
 
+    requested_budget = extract_requested_budget(clean_message)
+    effective_budget = resolve_effective_budget(user.budget, requested_budget)
+
     yield {
         "event": "session",
         "data": {
@@ -192,6 +223,7 @@ async def run_genie_turn_events(
             "pending_confirmation_id": chat_session.pending_confirmation_id,
             "requires_extra_confirmation": chat_session.requires_extra_confirmation,
             "extra_confirmation_granted": chat_session.extra_confirmation_granted,
+            "effective_budget": effective_budget,
         },
     }
 
@@ -254,7 +286,9 @@ async def run_genie_turn_events(
         )
 
         for _round in range(MAX_TOOL_ROUNDS):
-            system_instruction = _build_system_instruction(user, chat_session)
+            system_instruction = _build_system_instruction(
+                user, chat_session, effective_budget=effective_budget
+            )
             if underspecified:
                 system_instruction += (
                     "\nCURRENT TURN NOTE: The user's message is underspecified and lacks a concrete "
@@ -339,8 +373,43 @@ async def run_genie_turn_events(
                 if blocked_result is not None:
                     parsed = blocked_result
                 else:
+                    # Enforce requested budget on search_restaurants when stricter than profile
+                    if tool_name == "search_restaurants" and effective_budget is not None:
+                        existing_max = tool_args.get("max_price")
+                        if existing_max is None or int(existing_max) > effective_budget:
+                            tool_args["max_price"] = effective_budget
                     raw_res = await mcp_session.call_tool(tool_name, tool_args)
                     parsed = parse_mcp_tool_result(raw_res)
+
+                    # Enforce per-request effective_budget deterministically on cart mutations
+                    if (
+                        tool_name in ("add_to_cart", "update_cart")
+                        and parsed.get("ok")
+                        and effective_budget is not None
+                        and isinstance(parsed.get("cart"), dict)
+                        and int(parsed["cart"].get("total_amount", 0)) > effective_budget
+                    ):
+                        total_over = int(parsed["cart"]["total_amount"])
+                        dish_to_revert = str(tool_args.get("dish_id", ""))
+                        if dish_to_revert:
+                            await mcp_session.call_tool(
+                                "update_cart", {"dish_id": dish_to_revert, "remove": True}
+                            )
+                        parsed = {
+                            "ok": False,
+                            "error": {
+                                "code": "REQUESTED_BUDGET_EXCEEDED",
+                                "message": (
+                                    f"Cart total INR {total_over} exceeds your requested budget of "
+                                    f"INR {effective_budget}."
+                                ),
+                                "status_code": 422,
+                                "details": {
+                                    "total_amount": total_over,
+                                    "effective_budget": effective_budget,
+                                },
+                            },
+                        }
 
                 # Update deterministic session state based on real tool outcome
                 if tool_name in ("add_to_cart", "update_cart") and parsed.get("ok"):
@@ -415,6 +484,7 @@ async def run_genie_turn_events(
             "pending_confirmation_id": chat_session.pending_confirmation_id,
             "requires_extra_confirmation": chat_session.requires_extra_confirmation,
             "extra_confirmation_granted": chat_session.extra_confirmation_granted,
+            "effective_budget": effective_budget,
             "token_usage": token_usage,
         },
     }

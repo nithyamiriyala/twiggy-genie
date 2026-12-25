@@ -243,6 +243,7 @@ export type StreamCallbacks = {
     pending_confirmation_id: string | null
     requires_extra_confirmation: boolean
     extra_confirmation_granted: boolean
+    effective_budget?: number | null
   }) => void
   onToolCall?: (data: { tool: string; arguments: Record<string, unknown> }) => void
   onToolResult?: (data: {
@@ -261,6 +262,7 @@ export type StreamCallbacks = {
     pending_confirmation_id: string | null
     requires_extra_confirmation: boolean
     extra_confirmation_granted: boolean
+    effective_budget?: number | null
   }) => void
   onDone?: (data: { session_id: string }) => void
   onError?: (data: { code?: string; message: string }) => void

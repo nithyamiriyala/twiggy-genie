@@ -3,6 +3,7 @@ import type { Cart, UserProfile } from '../types/api'
 type CartSidebarProps = {
   cart: Cart | null
   user: UserProfile
+  effectiveBudget?: number | null
   busyDishId: string | null
   onUpdateQty: (dishId: string, quantity: number) => void
   onRemoveItem: (dishId: string) => void
@@ -14,6 +15,7 @@ type CartSidebarProps = {
 export function CartSidebar({
   cart,
   user,
+  effectiveBudget,
   busyDishId,
   onUpdateQty,
   onRemoveItem,
@@ -23,8 +25,10 @@ export function CartSidebar({
 }: CartSidebarProps) {
   const items = cart?.items ?? []
   const total = cart?.total_amount ?? 0
+  const activeBudget = effectiveBudget ?? user.budget
+  const withinActiveBudget = activeBudget === null || total <= activeBudget
   const budgetPct =
-    user.budget && user.budget > 0 ? Math.min(100, Math.round((total / user.budget) * 100)) : null
+    activeBudget && activeBudget > 0 ? Math.min(100, Math.round((total / activeBudget) * 100)) : null
 
   return (
     <div className="flex flex-col h-full bg-white">
@@ -73,18 +77,22 @@ export function CartSidebar({
           ))}
         </div>
 
-        {user.budget !== null && (
+        {activeBudget !== null && (
           <div>
             <div className="flex items-center justify-between text-[11px] font-medium text-stone-600">
-              <span>Budget: ₹{user.budget}</span>
-              <span className={cart && !cart.within_budget ? 'text-rose-600 font-bold' : ''}>
+              <span>
+                {effectiveBudget !== null && effectiveBudget !== undefined && effectiveBudget !== user.budget
+                  ? `Request Budget: ₹${activeBudget}`
+                  : `Budget: ₹${activeBudget}`}
+              </span>
+              <span className={!withinActiveBudget ? 'text-rose-600 font-bold' : ''}>
                 ₹{total} used ({budgetPct ?? 0}%)
               </span>
             </div>
             <div className="mt-1 h-1.5 w-full rounded-full bg-stone-200 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all ${
-                  cart && !cart.within_budget ? 'bg-rose-500' : 'bg-[#F97316]'
+                  !withinActiveBudget ? 'bg-rose-500' : 'bg-[#F97316]'
                 }`}
                 style={{ width: `${budgetPct ?? 0}%` }}
               />

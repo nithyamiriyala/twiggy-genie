@@ -1,6 +1,6 @@
 # Twiggy Genie Architecture
 
-> **Status:** Phase 6A complete (all backend, MCP, Genie agent, frontend, and official 40-intent live Gemini + `/mcp` evaluations verified with 0 safety violations). Cloud deployment (Vercel + Render) is planned for Phase 6B.
+> **Status:** Phase 6B complete — deployed to **Vercel** (`https://twiggy-genie-sigma-eight.vercel.app`), **Render** (`https://twiggy-genie-api-00mu.onrender.com`, `/mcp`), and **Supabase PostgreSQL** (`eu-west-1` Session pooler). Food ordering and delivery tracking are simulated. Official 40-intent evaluation preserved at `38/40` (`95.0%`, `0` safety violations).
 
 ## High-Level System Overview
 

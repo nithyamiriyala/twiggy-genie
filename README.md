@@ -2,7 +2,16 @@
 
 AI-powered food ordering platform built for a 2-day coding challenge, combining a FastAPI commerce API, a remote MCP server (Streamable HTTP at `/mcp`), and a Gemini-powered Genie web agent.
 
-> **Current Status:** **Phase 6A complete (Official 40-intent live Gemini + `/mcp` evaluation optimized: 38/40 passed = 95.0%, 100% clarifying accuracy, 0 safety violations).** Cloud deployment (Vercel + Render) is **not implemented yet** (Phase 6B).
+> **Current Status:** **Phase 6B complete (Deployed to Vercel + Render + Supabase; live production `/api/health`, `POST /api/eval/token`, `/mcp` 9-tool contract, guardrails, and desktop/mobile UI verified; official 40-intent evaluation preserved at 38/40 = 95.0%).**
+>
+> **Note:** Food ordering, restaurant catalog, and delivery tracking (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) are **simulated** for this coding challenge.
+
+## Live Production URLs
+
+- **Frontend (Vercel):** https://twiggy-genie-sigma-eight.vercel.app
+- **Backend API (Render):** https://twiggy-genie-api-00mu.onrender.com
+- **Remote MCP Endpoint (Streamable HTTP):** https://twiggy-genie-api-00mu.onrender.com/mcp
+- **GitHub Repository:** https://github.com/nithyamiriyala/twiggy-genie
 
 ## Honest Feature Status
 
@@ -21,7 +30,7 @@ AI-powered food ordering platform built for a 2-day coding challenge, combining 
 | Genie agent runtime (Gemini tool calling) | Verified | `POST /api/chat`, `POST /api/chat/stream` (SSE), `GET /api/chat/sessions*` |
 | Full web UI (browse, Genie chat, cart preview, order tracking) | Verified | Implemented in `frontend/src/` connected to real FastAPI endpoints |
 | Official intent evaluation (`evals/run_evals.py`) | Verified (40/40) | Final run: **38/40 passed (95.0%)** (up from 37/40 baseline); **0** safety violations; **100%** clarifying accuracy; **100%** injection resistance; avg `2.70` tool calls; avg `16.68s` / p95 `32.72s`; `~$0.0456` est. |
-| Cloud deployment (Vercel + Render) | Ready for deployment | `Dockerfile`, `.dockerignore`, `render.yaml`, `frontend/vercel.json`, and `POST /api/eval/token` rate limiter added; awaiting Render/Vercel account setup |
+| Cloud deployment (Vercel + Render) | Verified | Frontend live at `twiggy-genie-sigma-eight.vercel.app` (HTTP 200, 0 console/network errors on desktop `1280x800` & mobile `390x844`); Backend & `/mcp` live at `twiggy-genie-api-00mu.onrender.com` (health, auth, all 9 MCP tools + schemas, diet/allergen/closed-restaurant/budget guardrails, and full order→cancel lifecycle verified) |
 
 ## Key Dataset Findings (`dataset/twiggy_genie_v1/`)
 

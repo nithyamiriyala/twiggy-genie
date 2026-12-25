@@ -1,7 +1,7 @@
 # Twiggy Genie — Task Tracker
 
 **Timeline:** 2-day coding challenge build  
-**Current Phase:** Phase 6A complete (official 40-intent evaluation verified; Phase 6B deployment pending)
+**Current Phase:** Phase 6B complete (Production deployed & verified on Vercel + Render + Supabase)
 
 ## Phase 1: Foundation & Inspection
 - [x] Inspect workspace and installed software
@@ -51,4 +51,4 @@
 - [x] Run 5-intent pilot (`4/5` passed) -> ran baseline 40-intent eval (**37/40 = 92.5%**) -> added `is_underspecified_request`, dish-level `search_restaurants` ranking + `quantity` budget filter, and typed MCP `outputSchema` (`schemas.py`) -> ran fresh **40-intent eval (38/40 = 95.0%, 100% clarifying accuracy, 2.70 avg tool calls, 16.68s avg latency, 0 safety violations)** + live `R007`/`R023`/`R041` injection probes (0 compromised)
 - [x] Verify all 25 regression tests (`pytest`)
 - [x] Prepare Render backend (`Dockerfile`, `.dockerignore`, `render.yaml`) and Vercel frontend (`frontend/vercel.json`) deployment configs + `POST /api/eval/token` rate limit
-- [ ] Connect Render & Vercel accounts, set env vars, and verify live production URLs + screenshots
+- [x] Connect Render & Vercel accounts, set env vars, and verify live production URLs (`twiggy-genie-sigma-eight.vercel.app`, `twiggy-genie-api-00mu.onrender.com`, `/mcp`), desktop/mobile responsiveness, `SafeMarkdown` rendering, and per-request `effective_budget` enforcement

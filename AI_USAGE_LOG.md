@@ -137,3 +137,18 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - `frontend/dist/` secret scan: `0` backend secrets in bundle.
   - `backend\.venv\Scripts\pytest.exe -v`: **25 passed in 92.07s**.
 - **Pending User Action:** Connect Render & Vercel accounts, configure production env vars (`DATABASE_URL`, `JWT_SECRET_KEY`, `GEMINI_API_KEY`, `CORS_ORIGINS`, `VITE_API_BASE_URL`), and share the live URLs for final production verification.
+
+## Phase 6B Final Production Verification & Polish (2026-12-26)
+
+- **Assistant:** Antigravity (Gemini Helium)
+- **Activities:**
+  - Verified live production endpoints on Render (`https://twiggy-genie-api-00mu.onrender.com/health`, `/api/health`, `/api/eval/token`) and `/mcp` via the official Python MCP SDK client (`401` on unauth, all 9 tools + `inputSchema` + `outputSchema`, `DIET_VIOLATION`, `ALLERGEN_VIOLATION`, `RESTAURANT_CLOSED`, `BUDGET_EXCEEDED`, and end-to-end `search_restaurants -> get_menu -> add_to_cart -> view_cart -> preview_order -> place_order -> track_order -> cancel_order`).
+  - Verified Vercel frontend (`https://twiggy-genie-sigma-eight.vercel.app`) at desktop (`1280x800`) and mobile (`390x844`) viewports with HTTP `200`, `0` console errors, `0` network errors, and zero horizontal overflow.
+  - Implemented `frontend/src/components/SafeMarkdown.tsx` to render bold, italic, code, headings, and lists safely without raw Markdown symbols or `dangerouslySetInnerHTML`.
+  - Added per-request `extract_requested_budget()` / `resolve_effective_budget()` enforcement in `backend/app/agent/genie.py` and surfaced `effective_budget` in `CartSidebar.tsx` and `App.tsx`.
+- **Verification Performed:**
+  - `npm run build --prefix frontend`: passed in `660ms`; `oxlint`: `0` warnings, `0` errors.
+  - `backend\.venv\Scripts\pytest.exe -v`: **25 passed in 39.00s**.
+  - Local budget-helper assertions: `PASSED`.
+  - Note on production `POST /api/chat` probe: non-streaming `POST /api/chat` timed out at `45s` on Render Free tier; streaming `/api/chat/stream` is used by the live UI.
+- **Limitations:** Render Free tier has 30–50s cold starts after idle; food ordering and delivery tracking are simulated.
