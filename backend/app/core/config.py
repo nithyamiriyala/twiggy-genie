@@ -43,10 +43,11 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
 
-    # Authentication (JWT)
+    # Authentication (JWT) & Abuse Protection
     jwt_secret_key: str = Field(default="")
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 60
+    eval_token_rate_limit_per_minute: int = Field(default=60, ge=1, le=1000)
 
     # Gemini API (reserved for Phase 4+)
     gemini_api_key: str = ""

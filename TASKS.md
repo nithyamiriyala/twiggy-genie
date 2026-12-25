@@ -50,4 +50,5 @@
 - [x] Build eval runner in `evals/run_evals.py` with incremental JSON/CSV saving (`evals/results/eval_results.json`, `eval_results.csv`) and `--resume` support
 - [x] Run 5-intent pilot (`4/5` passed) -> ran baseline 40-intent eval (**37/40 = 92.5%**) -> added `is_underspecified_request`, dish-level `search_restaurants` ranking + `quantity` budget filter, and typed MCP `outputSchema` (`schemas.py`) -> ran fresh **40-intent eval (38/40 = 95.0%, 100% clarifying accuracy, 2.70 avg tool calls, 16.68s avg latency, 0 safety violations)** + live `R007`/`R023`/`R041` injection probes (0 compromised)
 - [x] Verify all 25 regression tests (`pytest`)
-- [ ] Prepare Render backend and Vercel frontend deployment configs and verify live deployment
+- [x] Prepare Render backend (`Dockerfile`, `.dockerignore`, `render.yaml`) and Vercel frontend (`frontend/vercel.json`) deployment configs + `POST /api/eval/token` rate limit
+- [ ] Connect Render & Vercel accounts, set env vars, and verify live production URLs + screenshots

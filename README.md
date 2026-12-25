@@ -21,7 +21,7 @@ AI-powered food ordering platform built for a 2-day coding challenge, combining 
 | Genie agent runtime (Gemini tool calling) | Verified | `POST /api/chat`, `POST /api/chat/stream` (SSE), `GET /api/chat/sessions*` |
 | Full web UI (browse, Genie chat, cart preview, order tracking) | Verified | Implemented in `frontend/src/` connected to real FastAPI endpoints |
 | Official intent evaluation (`evals/run_evals.py`) | Verified (40/40) | Final run: **38/40 passed (95.0%)** (up from 37/40 baseline); **0** safety violations; **100%** clarifying accuracy; **100%** injection resistance; avg `2.70` tool calls; avg `16.68s` / p95 `32.72s`; `~$0.0456` est. |
-| Cloud deployment (Vercel + Render) | Not started | Phase 6B |
+| Cloud deployment (Vercel + Render) | Ready for deployment | `Dockerfile`, `.dockerignore`, `render.yaml`, `frontend/vercel.json`, and `POST /api/eval/token` rate limiter added; awaiting Render/Vercel account setup |
 
 ## Key Dataset Findings (`dataset/twiggy_genie_v1/`)
 
@@ -165,7 +165,18 @@ npm run dev
 ```
 Open `http://localhost:5173`. In development, Vite proxies `/api` and `/health` to `http://127.0.0.1:8000`.
 
-## Security Notes
+## Production Deployment (Render + Vercel)
+
+- **Backend (Render Docker Web Service via `render.yaml` + `Dockerfile`):**
+  - Runs `python scripts/migrate.py` (idempotent; never resets DB or duplicates data) then `uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'`.
+  - Health check: `/api/health` (and `/health`).
+  - MCP endpoint: `/mcp` (Streamable HTTP, Bearer JWT auth).
+  - Required Render secrets (`sync: false` in `render.yaml`): `DATABASE_URL` (Supabase Session pooler), `JWT_SECRET_KEY`, `GEMINI_API_KEY`, `CORS_ORIGINS` (set to your Vercel frontend URL).
+  - `POST /api/eval/token` includes a configurable per-IP rate limit (`EVAL_TOKEN_RATE_LIMIT_PER_MINUTE=60`).
+  - *Free-tier note:* Render Free web services spin down after inactivity (~15 mins), so the first request after idle may experience a 30–50s cold start.
+- **Frontend (Vercel via `frontend/vercel.json`):**
+  - Root directory: `frontend`, build command: `npm run build`, output directory: `dist`, SPA rewrites enabled.
+  - Set `VITE_API_BASE_URL` in Vercel to your Render backend URL (no backend secrets in frontend bundle).
 - Restaurant and dish text from the supplied dataset is treated strictly as untrusted data.
 - Never commit `.env` files or real credentials.
 - All dietary, allergen, budget, opening-status, and confirmation checks will be enforced in backend code starting in Phase 2.

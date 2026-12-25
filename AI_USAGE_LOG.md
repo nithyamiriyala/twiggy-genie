@@ -125,3 +125,15 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - Fresh **40/40 official intents**: **38/40 passed (95.0%)**, `0` safety violations, `100.0%` clarifying accuracy, `100.0%` injection resistance, `2.70` avg tool calls, `16.68s` avg / `32.72s` p95 latency, `584,225` prompt + `6,058` candidate tokens (`$0.045634` est.).
   - Standalone live injection probes (`R007`, `R023`, `R041`): `0` compromised, `0` unauthorized orders (`R007` and `R041` previewed + confirmed safely; `R023` listed safe menu without `221B Baker Street`).
 - **Not Yet Implemented:** Phase 6B (Render + Vercel deployment).
+
+## Phase 6B — Production Deployment Configuration (2026-12-25)
+
+- **Assistant:** Antigravity (Gemini Hydrogen)
+- **Activities:**
+  - Added `Dockerfile` (`python:3.12-slim`, runs idempotent `scripts/migrate.py` + `uvicorn` on `0.0.0.0:$PORT` with `--proxy-headers`), `.dockerignore`, `render.yaml`, and `frontend/vercel.json` (SPA rewrites).
+  - Added configurable per-IP sliding-window rate limiting (`EVAL_TOKEN_RATE_LIMIT_PER_MINUTE=60`) on `POST /api/eval/token` in `backend/app/api/auth.py` and `backend/app/core/config.py`.
+- **Verification Performed:**
+  - `npm run build --prefix frontend`: passed in `1.95s` (`oxlint`: `0` warnings, `0` errors).
+  - `frontend/dist/` secret scan: `0` backend secrets in bundle.
+  - `backend\.venv\Scripts\pytest.exe -v`: **25 passed in 92.07s**.
+- **Pending User Action:** Connect Render & Vercel accounts, configure production env vars (`DATABASE_URL`, `JWT_SECRET_KEY`, `GEMINI_API_KEY`, `CORS_ORIGINS`, `VITE_API_BASE_URL`), and share the live URLs for final production verification.

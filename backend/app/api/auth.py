@@ -1,12 +1,15 @@
 """Authentication endpoints and mandatory `POST /api/eval/token` contract."""
 
+from collections import defaultdict, deque
 import secrets
+import time
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import DomainError
 from app.core.security import (
     create_access_token,
@@ -28,6 +31,28 @@ from app.services.cart import invalidate_user_confirmations
 from app.services.policy import default_coordinates_for_city, normalize_allergens
 
 router = APIRouter(prefix="/api", tags=["auth"])
+
+# Bounded in-memory sliding-window rate limiter for POST /api/eval/token
+_eval_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _enforce_eval_rate_limit(request: Request) -> None:
+    """Protect POST /api/eval/token from abuse while allowing normal eval bursts."""
+    settings = get_settings()
+    limit = settings.eval_token_rate_limit_per_minute
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    client_ip = forwarded or (request.client.host if request.client else "unknown")
+    now = time.monotonic()
+    bucket = _eval_rate_buckets[client_ip]
+    while bucket and (now - bucket[0]) > 60.0:
+        bucket.popleft()
+    if len(bucket) >= limit:
+        raise DomainError(
+            "Too many evaluation token requests. Please retry in a minute.",
+            code="RATE_LIMIT_EXCEEDED",
+            status_code=429,
+        )
+    bucket.append(now)
 
 
 def _serialize_user(user: User) -> UserProfileResponse:
@@ -61,8 +86,13 @@ def _issue_token_response(user: User) -> TokenResponse:
 
 
 @router.post("/eval/token", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def create_eval_token(payload: EvalTokenRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def create_eval_token(
+    payload: EvalTokenRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
     """Mandatory contract: create a fresh user with constraints and return a bearer JWT."""
+    _enforce_eval_rate_limit(request)
     city = payload.city.strip()
     default_lat, default_lng = default_coordinates_for_city(city)
     lat = payload.lat if payload.lat is not None else default_lat
