@@ -273,3 +273,16 @@ def test_genie_high_value_requires_two_explicit_approvals_and_streams_sse(
     assert r3.json()["order"] is not None
     assert r3.json()["order"]["total_amount"] > 2000
     assert r3.json()["order"]["status"] == "PLACED"
+
+
+def test_extract_requested_budget_ignores_eta_units() -> None:
+    from app.agent.genie import extract_requested_budget
+
+    assert (
+        extract_requested_budget(
+            "Order a spicy vegetarian dish under 350 arriving within 30 minutes and preview it."
+        )
+        == 350
+    )
+    assert extract_requested_budget("Deliver within 30 mins please") is None
+    assert extract_requested_budget("Something under ₹300 within 25 min") == 300

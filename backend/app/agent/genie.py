@@ -58,7 +58,7 @@ _FOOD_SPEC_RE = re.compile(
 
 
 _REQUESTED_BUDGET_RE = re.compile(
-    r"\b(?:under|below|within|max(?:imum)?(?:\s+budget)?(?:\s+of)?|budget(?:\s+of)?|less\s+than|up\s+to)\s*(?:rs\.?|inr|₹)?\s*(\d{2,5})\b",
+    r"\b(?:under|below|within|max(?:imum)?(?:\s+budget)?(?:\s+of)?|budget(?:\s+of)?|less\s+than|up\s+to)\s*(?:rs\.?|inr|₹)?\s*(\d{2,5})\b(?!\s*(?:minutes?|mins?|min|hours?|hrs?|hr|seconds?|secs?|km|kms|people|persons|guests|servings|items?)\b)",
     re.I,
 )
 
