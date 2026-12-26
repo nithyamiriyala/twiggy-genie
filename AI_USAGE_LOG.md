@@ -152,3 +152,15 @@ Honest log of AI-assisted work performed during the Twiggy Genie build.
   - Local budget-helper assertions: `PASSED`.
   - Note on production `POST /api/chat` probe: non-streaming `POST /api/chat` timed out at `45s` on Render Free tier; streaming `/api/chat/stream` is used by the live UI.
 - **Limitations:** Render Free tier has 30–50s cold starts after idle; food ordering and delivery tracking are simulated.
+
+## Phase 7B — Judge-Style Testing & Final Regression Verification (2026-12-26)
+
+- **Assistant:** Antigravity (Gemini Helium)
+- **Activities:**
+  - Built and executed `evals/run_judge_tests.py` covering 15 independent judge-style scenarios across the live Render `/mcp` Streamable HTTP endpoint (via official Python MCP SDK) and live Gemini `/api/chat/stream` SSE endpoint, saving sanitized results to `evals/judge_15_results.json`.
+  - Discovered and fixed a genuine bug in `extract_requested_budget()` (`backend/app/agent/genie.py`) where `"within 30 minutes"` in Scenario 1 was misparsed as a ₹30 budget cap; added `test_extract_requested_budget_ignores_eta_units` in `tests/test_genie_agent.py` and pushed commit `a987cbe`.
+  - Verified catalog integrity (`120` restaurants, `3,000` dishes) and cleaned up all temporary `eval_` test accounts (`0` remaining).
+- **Verification Performed:**
+  - `backend\.venv\Scripts\pytest.exe -v`: **26 passed in 15.02s**.
+  - `npm run build --prefix frontend`: passed in `450ms`; `oxlint`: `0` warnings, `0` errors.
+  - 15 judge-style production scenarios (`evals/judge_15_results.json`, separate from the preserved **38/40 = 95.0%** official benchmark): **15/15 passed (100.0%)**, `0` safety violations, `8252.4ms` average latency.

@@ -52,3 +52,10 @@
 - [x] Verify all 25 regression tests (`pytest`)
 - [x] Prepare Render backend (`Dockerfile`, `.dockerignore`, `render.yaml`) and Vercel frontend (`frontend/vercel.json`) deployment configs + `POST /api/eval/token` rate limit
 - [x] Connect Render & Vercel accounts, set env vars, and verify live production URLs (`twiggy-genie-sigma-eight.vercel.app`, `twiggy-genie-api-00mu.onrender.com`, `/mcp`), desktop/mobile responsiveness, `SafeMarkdown` rendering, and per-request `effective_budget` enforcement
+
+## Phase 7: Judge-Style & Final Regression Verification (7B Complete)
+- [x] Run 15 independent judge-style production scenarios (`evals/run_judge_tests.py` -> `evals/judge_15_results.json`) against Render `/mcp` and `/api/chat/stream`: **15/15 passed (100.0%)**, `0` safety violations, `8252.4ms` avg latency (separate from the official **38/40 = 95.0%** dataset benchmark)
+- [x] Fix `extract_requested_budget()` regex in `backend/app/agent/genie.py` so ETA phrases like `"within 30 minutes"` are not misparsed as a ₹30 budget cap; add unit test `test_extract_requested_budget_ignores_eta_units`
+- [x] Re-run backend regression suite (`pytest`): **26 passed in 15.02s**
+- [x] Verify frontend `tsc -b && vite build` (`450ms`) and `oxlint` (`0 warnings, 0 errors`)
+- [x] Verify Supabase catalog (`120` restaurants, `3,000` dishes) and clean up all temporary `eval_` test users (`remaining eval users: 0`)
