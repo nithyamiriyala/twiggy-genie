@@ -17,7 +17,8 @@ from typing import Any
 
 from google import genai
 from google.genai import types
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
 from app.agent.mcp_bridge import (
     mcp_tools_to_gemini_declarations,
@@ -27,8 +28,7 @@ from app.agent.mcp_bridge import (
 from app.core.config import get_settings
 from app.core.errors import DomainError
 from app.core.security import create_access_token
-from app.models import ChatMessage, ChatSession, User
-from app.services import cart as cart_service
+from app.models import Cart, ChatMessage, ChatSession, User
 from app.services.policy import HIGH_VALUE_THRESHOLD_INR
 
 MAX_TOOL_ROUNDS = 8
@@ -278,11 +278,16 @@ async def run_genie_turn_events(
         listed = await mcp_session.list_tools()
         declarations = mcp_tools_to_gemini_declarations(listed.tools)
 
-        current_cart = cart_service.serialize_cart(cart_service.get_or_create_cart(db, user), user)
+        existing_cart = db.execute(
+            select(Cart).options(selectinload(Cart.items)).where(Cart.user_id == user.id)
+        ).scalar_one_or_none()
+        has_cart_items = bool(existing_cart and existing_cart.items)
+        # Release any DB transaction/locks before MCP tools open their own pooled sessions
+        db.commit()
         underspecified = is_underspecified_request(
             clean_message,
             has_prior_history=len(prior_messages) > 0,
-            has_cart_items=bool(current_cart.get("items")),
+            has_cart_items=has_cart_items,
         )
 
         for _round in range(MAX_TOOL_ROUNDS):
